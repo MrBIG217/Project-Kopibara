@@ -36,6 +36,7 @@ if ($currentDir === '/') {
 
 define('BASE_URL', rtrim($currentDir, '/'));
 define('CUSTOMER_URL', BASE_URL . '/pages/customer');
+define('ADMIN_URL', BASE_URL . '/pages/admin');
 
 // ------------------------------------------------------------
 // MySQL Database Settings (XAMPP defaults)

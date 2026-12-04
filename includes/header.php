@@ -1,23 +1,26 @@
 <?php
 // ============================================================
 // includes/header.php
-// Unified kawaii pastel navigation bar + HTML <head>.
+// Shared Customer Storefront Navigation Bar + HTML <head>.
+// Includes subtle Staff / Admin Studio link in top actions.
 // ============================================================
 
 require_once __DIR__ . '/functions.php';
 
 $currentPage = basename($_SERVER['PHP_SELF']);
+$user        = currentUser();
 $cartCount   = getCartCount();
 $flash       = getFlash();
-$headerUser  = isLoggedIn() ? currentUser() : null;
 
-$userInitials  = '';
-$userFirstName = '';
-if ($headerUser) {
-    $parts = preg_split('/\s+/', trim($headerUser['name']));
-    $userFirstName = $parts[0] ?? 'Account';
-    $userInitials  = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ? substr($parts[1], 0, 1) : ''));
+$userInitials = '';
+$firstName    = '';
+if ($user) {
+    $parts        = preg_split('/\s+/', trim($user['name']));
+    $firstName    = $parts[0] ?? 'Friend';
+    $userInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ? substr($parts[1], 0, 1) : ''));
 }
+
+$isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -59,56 +62,49 @@ if ($headerUser) {
             <span><?= APP_NAME ?></span>
         </a>
 
-        <button class="kb-nav-toggle" id="navToggle" aria-label="Toggle menu">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-                <line x1="4" y1="7" x2="20" y2="7"/>
-                <line x1="4" y1="12" x2="20" y2="12"/>
-                <line x1="4" y1="17" x2="20" y2="17"/>
-            </svg>
-        </button>
-
         <ul class="kb-nav-links" id="navLinks">
             <li><a href="<?= CUSTOMER_URL ?>/index.php" class="<?= $currentPage === 'index.php' ? 'active' : '' ?>">Home</a></li>
-            <li><a href="<?= CUSTOMER_URL ?>/menu.php" class="<?= ($currentPage === 'menu.php' || $currentPage === 'product.php') ? 'active' : '' ?>">Menu</a></li>
-            <li><a href="<?= CUSTOMER_URL ?>/track.php" class="<?= $currentPage === 'track.php' ? 'active' : '' ?>">Track</a></li>
+            <li><a href="<?= CUSTOMER_URL ?>/menu.php" class="<?= in_array($currentPage, ['menu.php', 'product.php'], true) ? 'active' : '' ?>">Menu</a></li>
+            <li><a href="<?= CUSTOMER_URL ?>/track.php" class="<?= $currentPage === 'track.php' ? 'active' : '' ?>">Track Order</a></li>
+            <?php if ($user): ?>
+                <li><a href="<?= CUSTOMER_URL ?>/orders.php" class="<?= $currentPage === 'orders.php' ? 'active' : '' ?>">My Orders</a></li>
+            <?php endif; ?>
         </ul>
 
         <div class="kb-nav-actions">
-            <button type="button"
-                    class="kb-theme-toggle"
-                    id="themeToggle"
-                    aria-label="Toggle color theme"
-                    title="Toggle light/dark mode">
-                <svg class="kb-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="4"/>
-                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-                </svg>
-                <svg class="kb-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-                </svg>
+            <button type="button" class="kb-theme-toggle" id="themeToggle" aria-label="Toggle color theme" title="Toggle light/dark mode">
+                <svg class="kb-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                <svg class="kb-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </button>
 
-            <a href="<?= CUSTOMER_URL ?>/cart.php"
-               class="kb-pill-link <?= ($currentPage === 'cart.php' || $currentPage === 'checkout.php') ? 'active' : '' ?>"
-               aria-label="Shopping Bag">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M6 7h12l1 13H5L6 7z"/>
-                    <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
-                </svg>
+            <a href="<?= CUSTOMER_URL ?>/cart.php" class="kb-pill-link <?= $currentPage === 'cart.php' ? 'active' : '' ?>" title="Shopping Bag">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
                 <span>Bag</span>
-                <span class="kb-count-bubble" id="headerCartCount"><?= $cartCount ?></span>
-            </a>
-
-            <a href="<?= CUSTOMER_URL ?>/account.php"
-               class="kb-pill-link <?= $currentPage === 'account.php' ? 'active' : '' ?>"
-               aria-label="<?= $headerUser ? 'Account' : 'Sign In' ?>">
-                <?php if ($headerUser): ?>
-                    <span class="kb-avatar"><?= e($userInitials) ?></span>
-                    <span><?= e($userFirstName) ?></span>
-                <?php else: ?>
-                    <span>Sign In</span>
+                <?php if ($cartCount > 0): ?>
+                    <span class="kb-badge-count"><?= $cartCount ?></span>
                 <?php endif; ?>
             </a>
+
+            <?php if ($isWorkspaceUser): ?>
+                <a href="<?= ADMIN_URL ?>/<?= $user['role'] === 'admin' ? 'index.php' : 'orders.php' ?>" class="kb-pill-link" style="background:var(--lavender-soft); color:var(--lavender-ink); border-color:var(--lavender);" title="Open Admin & Staff Workspace">
+                    <span>Studio</span>
+                </a>
+            <?php else: ?>
+                <a href="<?= ADMIN_URL ?>/login.php" class="kb-pill-link" title="Admin & Staff Sign In">
+                    <span>Staff</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($user): ?>
+                <a href="<?= CUSTOMER_URL ?>/profile.php" class="kb-pill-link <?= $currentPage === 'profile.php' ? 'active' : '' ?>" title="My Profile">
+                    <span class="kb-avatar"><?= e($userInitials) ?></span>
+                    <span><?= e($firstName) ?></span>
+                </a>
+            <?php else: ?>
+                <a href="<?= CUSTOMER_URL ?>/login.php" class="kb-btn kb-btn-primary kb-btn-sm">Sign In</a>
+            <?php endif; ?>
+
+            <button type="button" class="kb-burger" id="navBurger" aria-label="Toggle Menu">&#9776;</button>
         </div>
     </div>
 </header>

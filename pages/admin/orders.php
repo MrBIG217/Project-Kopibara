@@ -1,0 +1,401 @@
+<?php
+// ============================================================
+// pages/admin/orders.php
+// Module 9: Order Management Page
+// Manage online & kiosk orders, view full item details, and
+// accept, reject, cancel, or update order/payment statuses.
+// ============================================================
+
+require_once __DIR__ . '/../../includes/admin_auth.php';
+$adminUser = requireStaffOrAdmin(false); // Accessible by both Admin and Staff
+
+$pdo = getDB();
+
+// Handle Order Status & Payment Status Actions
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action  = $_POST['action'] ?? '';
+    $orderId = (int)($_POST['order_id'] ?? 0);
+
+    if ($orderId > 0 && $action === 'update_status') {
+        $newStatus = $_POST['new_status'] ?? '';
+        $allowed   = ['pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'rejected'];
+
+        if (in_array($newStatus, $allowed, true)) {
+            if ($newStatus === 'completed') {
+                $stmt = $pdo->prepare("UPDATE orders SET order_status = ?, payment_status = 'paid' WHERE id = ?");
+                $stmt->execute([$newStatus, $orderId]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE orders SET order_status = ? WHERE id = ?");
+                $stmt->execute([$newStatus, $orderId]);
+            }
+            setFlash('success', 'Order status updated to ' . ucfirst($newStatus) . '.');
+        }
+    } elseif ($orderId > 0 && $action === 'toggle_payment') {
+        $payStatus = $_POST['payment_status'] ?? 'paid';
+        if (in_array($payStatus, ['pending', 'paid', 'refunded'], true)) {
+            $stmt = $pdo->prepare("UPDATE orders SET payment_status = ? WHERE id = ?");
+            $stmt->execute([$payStatus, $orderId]);
+            setFlash('success', 'Payment marked as ' . strtoupper($payStatus) . '.');
+        }
+    }
+
+    // Preserve active query filters on redirect
+    $qs = $_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : '';
+    header('Location: orders.php' . $qs);
+    exit;
+}
+
+// Filters
+$sourceFilter = $_GET['source'] ?? 'all';
+$statusFilter = $_GET['status'] ?? 'all';
+$searchQuery  = trim($_GET['q'] ?? '');
+$inspectId    = (int)($_GET['view'] ?? 0);
+
+$where  = [];
+$params = [];
+
+if (in_array($sourceFilter, ['online', 'kiosk'], true)) {
+    $where[]  = 'order_source = ?';
+    $params[] = $sourceFilter;
+}
+
+if (in_array($statusFilter, ['pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'rejected'], true)) {
+    $where[]  = 'order_status = ?';
+    $params[] = $statusFilter;
+}
+
+if ($searchQuery !== '') {
+    $where[]  = '(order_number LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)';
+    $params[] = "%{$searchQuery}%";
+    $params[] = "%{$searchQuery}%";
+    $params[] = "%{$searchQuery}%";
+}
+
+$sql = "SELECT * FROM orders";
+if (!empty($where)) {
+    $sql .= " WHERE " . implode(' AND ', $where);
+}
+$sql .= " ORDER BY FIELD(order_status, 'pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'rejected'), created_at DESC";
+
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$orders = $stmt->fetchAll();
+
+// Status counts for quick pills
+$countsRow = $pdo->query("
+    SELECT
+        COUNT(*) AS all_count,
+        SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+        SUM(CASE WHEN order_status IN ('accepted', 'preparing') THEN 1 ELSE 0 END) AS active_count,
+        SUM(CASE WHEN order_status = 'ready' THEN 1 ELSE 0 END) AS ready_count,
+        SUM(CASE WHEN order_source = 'online' THEN 1 ELSE 0 END) AS online_count,
+        SUM(CASE WHEN order_source = 'kiosk' THEN 1 ELSE 0 END) AS kiosk_count
+    FROM orders
+")->fetch();
+
+// Fetch single order details if inspecting
+$inspectedOrder = null;
+$inspectedItems = [];
+if ($inspectId > 0) {
+    $oStmt = $pdo->prepare("SELECT * FROM orders WHERE id = ?");
+    $oStmt->execute([$inspectId]);
+    $inspectedOrder = $oStmt->fetch();
+
+    if ($inspectedOrder) {
+        $iStmt = $pdo->prepare("SELECT * FROM order_items WHERE order_id = ?");
+        $iStmt->execute([$inspectId]);
+        $inspectedItems = $iStmt->fetchAll();
+    }
+}
+
+function buildOrdersUrl($overrides = []) {
+    $q = array_merge([
+        'source' => $_GET['source'] ?? 'all',
+        'status' => $_GET['status'] ?? 'all',
+        'q'      => trim($_GET['q'] ?? ''),
+        'view'   => $_GET['view'] ?? '',
+    ], $overrides);
+
+    $clean = [];
+    if ($q['source'] !== '' && $q['source'] !== 'all') $clean['source'] = $q['source'];
+    if ($q['status'] !== '' && $q['status'] !== 'all') $clean['status'] = $q['status'];
+    if ($q['q'] !== '') $clean['q'] = $q['q'];
+    if ($q['view'] !== '' && (int)$q['view'] > 0) $clean['view'] = (int)$q['view'];
+
+    return 'orders.php' . (empty($clean) ? '' : '?' . http_build_query($clean));
+}
+
+$pageTitle = 'Order Management';
+require_once __DIR__ . '/../../includes/admin_header.php';
+?>
+
+<main class="container kb-main" style="max-width: 1240px;">
+    <div class="kb-page-head">
+        <div>
+            <h1 class="kb-title">Order Management</h1>
+            <p class="kb-sub">Review incoming online &amp; kiosk orders, inspect drink specs, and update order statuses.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="kitchen.php" class="kb-btn kb-btn-pink kb-btn-sm">Open Kitchen Display &rarr;</a>
+        </div>
+    </div>
+
+    <!-- Source & Status Filter Bar -->
+    <div class="kb-card" style="margin-bottom:20px; padding:16px 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <!-- Order Source Pills -->
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span style="font-size:0.78rem; font-weight:800; color:var(--ink-muted); text-transform:uppercase; margin-right:4px;">Source:</span>
+                <a href="<?= e(buildOrdersUrl(['source' => 'all', 'view' => ''])) ?>"
+                   class="kb-chip-toggle <?= $sourceFilter === 'all' ? 'active' : '' ?>">
+                    All (<?= (int)$countsRow['all_count'] ?>)
+                </a>
+                <a href="<?= e(buildOrdersUrl(['source' => 'online', 'view' => ''])) ?>"
+                   class="kb-chip-toggle <?= $sourceFilter === 'online' ? 'active' : '' ?>">
+                    Online (<?= (int)$countsRow['online_count'] ?>)
+                </a>
+                <a href="<?= e(buildOrdersUrl(['source' => 'kiosk', 'view' => ''])) ?>"
+                   class="kb-chip-toggle <?= $sourceFilter === 'kiosk' ? 'active' : '' ?>">
+                    Kiosk (<?= (int)$countsRow['kiosk_count'] ?>)
+                </a>
+            </div>
+
+            <!-- Search Box -->
+            <form method="GET" action="orders.php" style="display:flex; gap:8px; min-width:260px;">
+                <?php if ($sourceFilter !== 'all'): ?>
+                    <input type="hidden" name="source" value="<?= e($sourceFilter) ?>">
+                <?php endif; ?>
+                <?php if ($statusFilter !== 'all'): ?>
+                    <input type="hidden" name="status" value="<?= e($statusFilter) ?>">
+                <?php endif; ?>
+                <input type="text" name="q" class="kb-input" style="padding:8px 14px; border-radius:var(--radius-pill);" placeholder="Order # or customer..." value="<?= e($searchQuery) ?>">
+                <button type="submit" class="kb-btn kb-btn-primary kb-btn-sm">Find</button>
+                <?php if ($sourceFilter !== 'all' || $statusFilter !== 'all' || $searchQuery !== ''): ?>
+                    <a href="orders.php" class="kb-btn kb-btn-ghost kb-btn-sm">Reset</a>
+                <?php endif; ?>
+            </form>
+        </div>
+
+        <!-- Order Status Pills -->
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:0.78rem; font-weight:800; color:var(--ink-muted); text-transform:uppercase; margin-right:4px;">Status:</span>
+            <?php
+            $statusTabs = [
+                'all'       => 'All',
+                'pending'   => 'Pending (' . (int)$countsRow['pending_count'] . ')',
+                'accepted'  => 'Accepted',
+                'preparing' => 'Preparing',
+                'ready'     => 'Ready (' . (int)$countsRow['ready_count'] . ')',
+                'completed' => 'Completed',
+                'cancelled' => 'Cancelled',
+                'rejected'  => 'Rejected',
+            ];
+            foreach ($statusTabs as $key => $label):
+            ?>
+                <a href="<?= e(buildOrdersUrl(['status' => $key, 'view' => ''])) ?>"
+                   class="kb-chip-toggle <?= $statusFilter === $key ? 'active' : '' ?>">
+                    <?= e($label) ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </div>
+
+    <!-- Split Layout when Inspecting an Order, Full Width Otherwise -->
+    <div class="<?= $inspectedOrder ? 'kb-two-col' : '' ?>">
+        <!-- Orders Table -->
+        <section class="kb-card">
+            <?php if (empty($orders)): ?>
+                <div style="text-align:center; padding:36px 16px;">
+                    <?= getKawaiiMascotSvg(110) ?>
+                    <h2 class="kb-card-title" style="margin-top:8px;">No matching orders</h2>
+                    <p class="kb-sub">Try clearing your filters or wait for new customer orders to arrive.</p>
+                </div>
+            <?php else: ?>
+                <div class="kb-table-wrap">
+                    <table class="kb-table">
+                        <thead>
+                            <tr>
+                                <th>Order #</th>
+                                <th>Customer</th>
+                                <th>Source</th>
+                                <th>Total</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($orders as $ord): ?>
+                                <?php
+                                $meta       = getOrderStatusMeta($ord['order_status']);
+                                $isSelected = ($inspectedOrder && (int)$inspectedOrder['id'] === (int)$ord['id']);
+                                ?>
+                                <tr style="<?= $isSelected ? 'background:var(--pink-soft);' : '' ?>">
+                                    <td>
+                                        <a href="<?= e(buildOrdersUrl(['view' => $ord['id']])) ?>" class="mono" style="font-weight:800; color:var(--cocoa); text-decoration:underline;">
+                                            <?= e($ord['order_number']) ?>
+                                        </a>
+                                        <div style="font-size:0.75rem; color:var(--ink-muted);">
+                                            <?= date('M d, h:i A', strtotime($ord['created_at'])) ?>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div style="font-weight:800;"><?= e($ord['customer_name']) ?></div>
+                                        <div style="font-size:0.78rem; color:var(--ink-muted);">
+                                            <?= e(ucfirst(str_replace('_', ' ', $ord['order_type']))) ?>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="kb-badge <?= $ord['order_source'] === 'kiosk' ? 'badge-lavender' : 'badge-peach' ?>">
+                                            <?= e(ucfirst($ord['order_source'])) ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <strong class="tabular"><?= formatPriceDecimal($ord['total']) ?></strong>
+                                        <div style="font-size:0.72rem; font-weight:800; color:<?= $ord['payment_status'] === 'paid' ? 'var(--mint-ink)' : 'var(--ink-muted)' ?>;">
+                                            <?= e(strtoupper($ord['payment_status'])) ?>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="kb-badge <?= $meta['class'] ?>"><?= e($meta['label']) ?></span>
+                                    </td>
+                                    <td>
+                                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                            <a href="<?= e(buildOrdersUrl(['view' => $ord['id']])) ?>" class="kb-btn kb-btn-soft kb-btn-sm">Details</a>
+
+                                            <?php if ($ord['order_status'] === 'pending'): ?>
+                                                <form method="POST" style="margin:0;">
+                                                    <input type="hidden" name="action" value="update_status">
+                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">
+                                                    <input type="hidden" name="new_status" value="accepted">
+                                                    <button type="submit" class="kb-btn kb-btn-pink kb-btn-sm">Accept</button>
+                                                </form>
+                                                <form method="POST" style="margin:0;" onsubmit="return confirm('Reject this order?');">
+                                                    <input type="hidden" name="action" value="update_status">
+                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">
+                                                    <input type="hidden" name="new_status" value="rejected">
+                                                    <button type="submit" class="kb-btn kb-btn-danger">Reject</button>
+                                                </form>
+                                            <?php elseif (in_array($ord['order_status'], ['accepted', 'preparing', 'ready'], true)): ?>
+                                                <form method="POST" style="margin:0;" onsubmit="return confirm('Cancel this active order?');">
+                                                    <input type="hidden" name="action" value="update_status">
+                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">
+                                                    <input type="hidden" name="new_status" value="cancelled">
+                                                    <button type="submit" class="kb-btn kb-btn-danger">Cancel</button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <!-- Order Details Drawer / Card -->
+        <?php if ($inspectedOrder): ?>
+            <?php $dMeta = getOrderStatusMeta($inspectedOrder['order_status']); ?>
+            <aside class="kb-card" style="position:sticky; top:90px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding-bottom:14px; border-bottom:1.5px dashed var(--border);">
+                    <div>
+                        <div style="display:flex; gap:6px; align-items:center; margin-bottom:4px;">
+                            <span class="kb-badge <?= $dMeta['class'] ?>"><?= e($dMeta['label']) ?></span>
+                            <span class="kb-badge <?= $inspectedOrder['order_source'] === 'kiosk' ? 'badge-lavender' : 'badge-peach' ?>">
+                                <?= e(ucfirst($inspectedOrder['order_source'])) ?>
+                            </span>
+                        </div>
+                        <h2 class="mono" style="font-size:1.2rem; color:var(--cocoa);"><?= e($inspectedOrder['order_number']) ?></h2>
+                    </div>
+                    <a href="<?= e(buildOrdersUrl(['view' => ''])) ?>" class="kb-btn kb-btn-ghost kb-btn-sm">Close &times;</a>
+                </div>
+
+                <!-- Customer & Order Info -->
+                <div style="margin:14px 0; padding:12px 14px; border-radius:var(--radius-sm); background:var(--surface-soft); font-size:0.86rem; display:flex; flex-direction:column; gap:5px;">
+                    <div><strong>Customer:</strong> <?= e($inspectedOrder['customer_name']) ?></div>
+                    <div><strong>Contact:</strong> <?= e($inspectedOrder['customer_phone']) ?> &bull; <?= e($inspectedOrder['customer_email']) ?></div>
+                    <div><strong>Service:</strong> <?= e(ucfirst(str_replace('_', ' ', $inspectedOrder['order_type']))) ?></div>
+                    <div><strong>Payment:</strong> <?= e(strtoupper(str_replace('_', ' ', $inspectedOrder['payment_method']))) ?> (<?= e(strtoupper($inspectedOrder['payment_status'])) ?>)</div>
+                    <div><strong>Placed:</strong> <?= date('M d, Y • h:i A', strtotime($inspectedOrder['created_at'])) ?></div>
+                </div>
+
+                <?php if (!empty($inspectedOrder['notes'])): ?>
+                    <div style="padding:10px 12px; border-radius:var(--radius-sm); background:var(--butter-soft); color:var(--butter-ink); font-size:0.84rem; font-weight:700; margin-bottom:14px;">
+                        Note: <?= e($inspectedOrder['notes']) ?>
+                    </div>
+                <?php endif; ?>
+
+                <!-- Itemized Drinks & Food -->
+                <h3 class="kb-card-title" style="font-size:1rem; margin-bottom:8px;">Order Items (<?= count($inspectedItems) ?>)</h3>
+                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                    <?php foreach ($inspectedItems as $item): ?>
+                        <?php
+                        $addons  = json_decode($item['addons_json'] ?? '[]', true);
+                        $isDrink = (($item['sugar_level'] ?? 'N/A') !== 'N/A');
+                        ?>
+                        <div style="padding:10px 12px; border-radius:var(--radius-sm); border:1.5px solid var(--border); display:flex; justify-content:space-between; gap:10px;">
+                            <div>
+                                <div style="font-weight:800; font-size:0.9rem;">
+                                    <?= (int)$item['quantity'] ?>&times; <?= e($item['product_name']) ?>
+                                </div>
+                                <div style="font-size:0.78rem; color:var(--ink-muted);">
+                                    <?= e($item['size']) ?>
+                                    <?= $isDrink ? ' • ' . e($item['sugar_level']) . ' Sugar • ' . e($item['ice_level']) : '' ?>
+                                    <?= (is_array($addons) && !empty($addons)) ? ' • +' . e(implode(', ', array_column($addons, 'name'))) : '' ?>
+                                </div>
+                            </div>
+                            <strong class="tabular" style="font-size:0.9rem;"><?= formatPriceDecimal($item['line_total']) ?></strong>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <!-- Totals -->
+                <div style="padding-top:10px; border-top:1.5px dashed var(--border); margin-bottom:16px; font-size:0.9rem;">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                        <span style="color:var(--ink-muted);">Subtotal</span>
+                        <strong class="tabular"><?= formatPriceDecimal($inspectedOrder['subtotal']) ?></strong>
+                    </div>
+                    <?php if ((float)$inspectedOrder['discount'] > 0): ?>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:4px; color:var(--mint-ink);">
+                            <span>Discount <?= $inspectedOrder['promo_code'] ? '(' . e($inspectedOrder['promo_code']) . ')' : '' ?></span>
+                            <strong class="tabular">&minus;<?= formatPriceDecimal($inspectedOrder['discount']) ?></strong>
+                        </div>
+                    <?php endif; ?>
+                    <div style="display:flex; justify-content:space-between; font-size:1.1rem; font-weight:800; color:var(--cocoa); margin-top:6px;">
+                        <span>Total</span>
+                        <span class="tabular"><?= formatPriceDecimal($inspectedOrder['total']) ?></span>
+                    </div>
+                </div>
+
+                <!-- Status & Payment Controls -->
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <form method="POST" style="display:flex; gap:8px;">
+                        <input type="hidden" name="action" value="update_status">
+                        <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
+                        <select name="new_status" class="kb-select" style="flex:1;">
+                            <?php foreach (['pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'rejected'] as $st): ?>
+                                <option value="<?= $st ?>" <?= $inspectedOrder['order_status'] === $st ? 'selected' : '' ?>>
+                                    Status: <?= ucfirst($st) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="kb-btn kb-btn-primary kb-btn-sm">Save</button>
+                    </form>
+
+                    <?php if ($inspectedOrder['payment_status'] !== 'paid'): ?>
+                        <form method="POST">
+                            <input type="hidden" name="action" value="toggle_payment">
+                            <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
+                            <input type="hidden" name="payment_status" value="paid">
+                            <button type="submit" class="kb-btn kb-btn-soft kb-btn-sm kb-btn-block">
+                                &#10003; Mark Payment as Paid
+                            </button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </aside>
+        <?php endif; ?>
+    </div>
+</main>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>
