@@ -98,7 +98,16 @@ $flash = getFlash();
 </head>
 <body>
 <main class="container kb-main" style="display:flex; align-items:center; justify-content:center; min-height:92vh;">
-    <section class="kb-card kb-card-lg" style="width:100%; max-width:440px;">
+    <div style="width:100%; max-width:440px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <a href="<?= CUSTOMER_URL ?>/index.php" class="kb-btn kb-btn-soft kb-btn-sm">&larr; Back to Home</a>
+            <button type="button" class="kb-theme-toggle" id="themeToggle" aria-label="Toggle color theme" title="Toggle light/dark mode">
+                <svg class="kb-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                <svg class="kb-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+        </div>
+
+        <section class="kb-card kb-card-lg">
         <div style="text-align:center; margin-bottom:20px;">
             <?= getKawaiiMascotSvg(115) ?>
             <div style="margin-top:6px;">
@@ -132,7 +141,7 @@ $flash = getFlash();
                 <label class="kb-label" for="staff_pass">Password</label>
                 <div class="kb-input-wrap">
                     <input type="password" id="staff_pass" name="password" class="kb-input" style="padding-right:64px;" placeholder="Enter password" required>
-                    <button type="button" class="kb-pass-toggle" onclick="toggleStaffPass()">Show</button>
+                    <button type="button" class="kb-pass-toggle">Show</button>
                 </div>
             </div>
 
@@ -159,25 +168,14 @@ $flash = getFlash();
                 </button>
             </form>
         </div>
-    </section>
+        </section>
+    </div>
 </main>
 
 <script>
 function fillDemo(email) {
     document.getElementById('staff_email').value = email;
     document.getElementById('staff_pass').value = 'admin123';
-}
-
-function toggleStaffPass() {
-    var input = document.getElementById('staff_pass');
-    var btn = document.querySelector('.kb-pass-toggle');
-    if (input.type === 'password') {
-        input.type = 'text';
-        btn.textContent = 'Hide';
-    } else {
-        input.type = 'password';
-        btn.textContent = 'Show';
-    }
 }
 </script>
 <script src="<?= BASE_URL ?>/assets/js/main.js"></script>

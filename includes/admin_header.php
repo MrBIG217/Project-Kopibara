@@ -32,6 +32,7 @@ $adminInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ?
         })();
     </script>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/app.css">
+    <script>const BASE_URL = <?= json_encode(BASE_URL) ?>;</script>
     <style>
         /* ============================================================
            Kopibara Admin & Staff Workspace + Micro-Animations
@@ -250,20 +251,6 @@ $adminInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ?
 <header class="kb-nav kb-no-print">
     <div class="container kb-nav-inner" style="max-width: 1240px;">
         <a href="<?= ADMIN_URL ?>/<?= $isAdminRole ? 'index.php' : 'orders.php' ?>" class="kb-brand">
-            <span class="kb-brand-badge" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
-                    <circle cx="19" cy="21" r="6" fill="#B87E56"/>
-                    <circle cx="45" cy="21" r="6" fill="#B87E56"/>
-                    <ellipse cx="32" cy="35" rx="20" ry="16" fill="#DFAA82"/>
-                    <ellipse cx="32" cy="40" rx="10" ry="7" fill="#C48B62"/>
-                    <circle cx="24" cy="31" r="2.4" fill="#47312B"/>
-                    <circle cx="40" cy="31" r="2.4" fill="#47312B"/>
-                    <ellipse cx="20" cy="36" rx="3.5" ry="2" fill="#FF9AB2"/>
-                    <ellipse cx="44" cy="36" rx="3.5" ry="2" fill="#FF9AB2"/>
-                    <path d="M29 41q3 3 6 0" stroke="#47312B" stroke-width="2.2" stroke-linecap="round"/>
-                    <circle cx="32" cy="17" r="6" fill="#FFB85C"/>
-                </svg>
-            </span>
             <span><?= APP_NAME ?></span>
             <span class="kb-badge <?= $isAdminRole ? 'badge-lavender' : 'badge-mint' ?>" style="font-size:0.7rem;">
                 <?= $isAdminRole ? 'Admin' : 'Staff' ?>
@@ -304,6 +291,8 @@ $adminInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ?
                 <span class="kb-avatar"><?= e($adminInitials) ?></span>
                 <span>Sign Out</span>
             </a>
+
+            <button type="button" class="kb-nav-toggle" id="navToggle" aria-label="Toggle Menu">&#9776;</button>
         </div>
     </div>
 </header>

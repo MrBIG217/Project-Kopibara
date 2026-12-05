@@ -40,25 +40,12 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
         })();
     </script>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/app.css">
+    <script>const BASE_URL = <?= json_encode(BASE_URL) ?>;</script>
 </head>
 <body>
 <header class="kb-nav">
     <div class="container kb-nav-inner">
         <a href="<?= CUSTOMER_URL ?>/index.php" class="kb-brand">
-            <span class="kb-brand-badge" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
-                    <circle cx="19" cy="21" r="6" fill="#B87E56"/>
-                    <circle cx="45" cy="21" r="6" fill="#B87E56"/>
-                    <ellipse cx="32" cy="35" rx="20" ry="16" fill="#DFAA82"/>
-                    <ellipse cx="32" cy="40" rx="10" ry="7" fill="#C48B62"/>
-                    <circle cx="24" cy="31" r="2.4" fill="#47312B"/>
-                    <circle cx="40" cy="31" r="2.4" fill="#47312B"/>
-                    <ellipse cx="20" cy="36" rx="3.5" ry="2" fill="#FF9AB2"/>
-                    <ellipse cx="44" cy="36" rx="3.5" ry="2" fill="#FF9AB2"/>
-                    <path d="M29 41q3 3 6 0" stroke="#47312B" stroke-width="2.2" stroke-linecap="round"/>
-                    <circle cx="32" cy="17" r="6" fill="#FFB85C"/>
-                </svg>
-            </span>
             <span><?= APP_NAME ?></span>
         </a>
 
@@ -67,7 +54,7 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
             <li><a href="<?= CUSTOMER_URL ?>/menu.php" class="<?= in_array($currentPage, ['menu.php', 'product.php'], true) ? 'active' : '' ?>">Menu</a></li>
             <li><a href="<?= CUSTOMER_URL ?>/track.php" class="<?= $currentPage === 'track.php' ? 'active' : '' ?>">Track Order</a></li>
             <?php if ($user): ?>
-                <li><a href="<?= CUSTOMER_URL ?>/orders.php" class="<?= $currentPage === 'orders.php' ? 'active' : '' ?>">My Orders</a></li>
+                <li><a href="<?= CUSTOMER_URL ?>/account.php?tab=orders" class="<?= ($currentPage === 'account.php' && ($_GET['tab'] ?? 'orders') !== 'settings') ? 'active' : '' ?>">My Orders</a></li>
             <?php endif; ?>
         </ul>
 
@@ -80,23 +67,17 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
             <a href="<?= CUSTOMER_URL ?>/cart.php" class="kb-pill-link <?= $currentPage === 'cart.php' ? 'active' : '' ?>" title="Shopping Bag">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
                 <span>Bag</span>
-                <?php if ($cartCount > 0): ?>
-                    <span class="kb-badge-count"><?= $cartCount ?></span>
-                <?php endif; ?>
+                <span class="kb-count-bubble" id="headerCartCount" <?= $cartCount > 0 ? '' : 'style="display:none;"' ?>><?= $cartCount ?></span>
             </a>
 
             <?php if ($isWorkspaceUser): ?>
                 <a href="<?= ADMIN_URL ?>/<?= $user['role'] === 'admin' ? 'index.php' : 'orders.php' ?>" class="kb-pill-link" style="background:var(--lavender-soft); color:var(--lavender-ink); border-color:var(--lavender);" title="Open Admin & Staff Workspace">
                     <span>Studio</span>
                 </a>
-            <?php else: ?>
-                <a href="<?= ADMIN_URL ?>/login.php" class="kb-pill-link" title="Admin & Staff Sign In">
-                    <span>Staff</span>
-                </a>
             <?php endif; ?>
 
             <?php if ($user): ?>
-                <a href="<?= CUSTOMER_URL ?>/profile.php" class="kb-pill-link <?= $currentPage === 'profile.php' ? 'active' : '' ?>" title="My Profile">
+                <a href="<?= CUSTOMER_URL ?>/account.php?tab=settings" class="kb-pill-link <?= ($currentPage === 'account.php' && ($_GET['tab'] ?? '') === 'settings') ? 'active' : '' ?>" title="My Profile">
                     <span class="kb-avatar"><?= e($userInitials) ?></span>
                     <span><?= e($firstName) ?></span>
                 </a>
@@ -104,7 +85,7 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
                 <a href="<?= CUSTOMER_URL ?>/login.php" class="kb-btn kb-btn-primary kb-btn-sm">Sign In</a>
             <?php endif; ?>
 
-            <button type="button" class="kb-burger" id="navBurger" aria-label="Toggle Menu">&#9776;</button>
+            <button type="button" class="kb-nav-toggle" id="navToggle" aria-label="Toggle Menu">&#9776;</button>
         </div>
     </div>
 </header>

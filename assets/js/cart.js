@@ -31,6 +31,7 @@ function updateCartUI(data) {
     const badge = document.getElementById('headerCartCount');
     if (badge) {
         badge.textContent = data.cartCount;
+        badge.style.display = data.cartCount > 0 ? 'inline-flex' : 'none';
     }
 
     const dock = document.getElementById('ovMenuCartDock');

@@ -15,6 +15,8 @@
         </div>
     </div>
 </footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="<?= BASE_URL ?>/assets/js/main.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/cart.js"></script>
 </body>
 </html>

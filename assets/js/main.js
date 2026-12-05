@@ -61,6 +61,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (checkoutForm) {
         setupCheckoutStepper(checkoutForm);
     }
+
+    const registerForm = document.getElementById('registerForm');
+    if (registerForm) {
+        setupCheckoutStepper(registerForm);
+    }
 });
 
 function setupCheckoutStepper(form) {
@@ -124,6 +129,17 @@ function setupCheckoutStepper(form) {
                 tableField.style.display = (radio.value === 'dine_in') ? 'block' : 'none';
             }
         });
+    });
+
+    form.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+            const activePane = form.querySelector('.kb-step-pane.active');
+            const nextBtn = activePane ? activePane.querySelector('[data-next-step]') : null;
+            if (nextBtn) {
+                e.preventDefault();
+                nextBtn.click();
+            }
+        }
     });
 
     goToStep(Number(form.dataset.initialStep || 1));
