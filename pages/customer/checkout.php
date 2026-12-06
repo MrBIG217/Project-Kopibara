@@ -13,6 +13,13 @@ if (empty($cart)) {
     exit;
 }
 
+$user = currentUser();
+if (!$user) {
+    setFlash('error', 'Please sign in or create an account to continue to checkout.');
+    header('Location: login.php?redirect=checkout.php');
+    exit;
+}
+
 $user     = currentUser();
 $subtotal = getCartSubtotal();
 $promo    = getAppliedPromo();
@@ -284,6 +291,15 @@ $initialStep       = !empty($errors) ? 2 : 1;
                         Place Order &bull; <span class="tabular"><?= formatPriceDecimal($total) ?></span>
                     </button>
                 </div>
+                <div style="text-align: center;">
+                <p style="font-size:0.8rem; color:var(--ink-muted); margin-top:14px;">
+                    By placing your order, you agree to our
+                    <a href="terms-of-service.php" target="_blank" rel="noopener" style="text-decoration:underline; font-weight:700;">Terms of Service</a>
+                    and
+                    <a href="terms-of-use.php" target="_blank" rel="noopener" style="text-decoration:underline; font-weight:700;">Terms of Use</a>.
+                </p>
+                </div>
+                
             </div>
         </div>
 

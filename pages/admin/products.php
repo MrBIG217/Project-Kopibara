@@ -11,6 +11,20 @@ $adminUser = requireStaffOrAdmin(true); // Admin only
 
 $pdo = getDB();
 
+function redirectProducts($extra = []) {
+    $query = [];
+    if (!empty($_REQUEST['return_cat'])) {
+        $query['cat'] = (int)$_REQUEST['return_cat'];
+    }
+    if (!empty($_REQUEST['return_q'])) {
+        $query['q'] = trim($_REQUEST['return_q']);
+    }
+    $query = array_merge($query, $extra);
+    $qs = !empty($query) ? '?' . http_build_query($query) : '';
+    header('Location: products.php' . $qs);
+    exit;
+}
+
 // Helper to generate URL-safe unique slugs
 function makeUniqueSlug($pdo, $text, $table = 'products', $ignoreId = 0) {
     $base = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $text), '-'));
@@ -61,6 +75,15 @@ function handleProductImageUpload($fileInputName, &$errorMsg) {
         'image/gif'  => 'gif',
     ];
 
+    $mime = '';
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime  = (string)$finfo->file($file['tmp_name']);
+    } else {
+        $imgInfo = @getimagesize($file['tmp_name']);
+        $mime    = $imgInfo['mime'] ?? '';
+    }
+
     if (!isset($allowedMimes[$mime])) {
         $errorMsg = 'Only JPG, PNG, WebP, or GIF images are allowed.';
         return false;
@@ -102,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($name === '' || $categoryId <= 0 || $basePrice <= 0) {
             setFlash('error', 'Please enter a valid product name, category, and price.');
-            header('Location: products.php' . ($productId > 0 ? '?edit=' . $productId : ''));
+            redirectProducts($productId > 0 ? ['edit' => $productId] : []);
             exit;
         }
 
@@ -110,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uploadedTo = handleProductImageUpload('product_image', $uploadErr);
         if ($uploadedTo === false) {
             setFlash('error', $uploadErr);
-            header('Location: products.php' . ($productId > 0 ? '?edit=' . $productId : ''));
+            redirectProducts($productId > 0 ? ['edit' => $productId] : []);
             exit;
         }
 
@@ -164,7 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlash('success', "Added '{$name}' to the menu!");
         }
 
-        header('Location: products.php');
+        redirectProducts();
         exit;
     }
 
@@ -176,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$productId]);
             setFlash('success', 'Product availability updated.');
         }
-        header('Location: products.php');
+        redirectProducts();
         exit;
     }
 
@@ -189,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$newPrice, $productId]);
             setFlash('success', 'Product price updated to ' . formatPriceDecimal($newPrice) . '.');
         }
-        header('Location: products.php');
+        redirectProducts();
         exit;
     }
 
@@ -207,7 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $delStmt->execute([$productId]);
             setFlash('success', 'Product deleted from menu.');
         }
-        header('Location: products.php');
+        redirectProducts();
         exit;
     }
 
@@ -447,6 +470,8 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                         <form method="POST" style="display:flex; align-items:center; gap:4px; margin:0;">
                                             <input type="hidden" name="action" value="quick_price">
                                             <input type="hidden" name="product_id" value="<?= (int)$prod['id'] ?>">
+                                            <input type="hidden" name="return_cat" value="<?= (int)$catFilter ?>">
+                                            <input type="hidden" name="return_q" value="<?= e($searchQuery) ?>">
                                             <span style="font-weight:800; font-size:0.85rem;">₱</span>
                                             <input type="number" step="0.01" min="1" name="base_price" value="<?= number_format((float)$prod['base_price'], 2, '.', '') ?>" class="kb-input tabular" style="width:82px; padding:5px 8px; font-size:0.84rem;">
                                             <button type="submit" class="kb-btn kb-btn-soft kb-btn-sm" title="Save price">Save</button>
@@ -456,6 +481,8 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                         <form method="POST" style="margin:0;">
                                             <input type="hidden" name="action" value="toggle_availability">
                                             <input type="hidden" name="product_id" value="<?= (int)$prod['id'] ?>">
+                                            <input type="hidden" name="return_cat" value="<?= (int)$catFilter ?>">
+                                            <input type="hidden" name="return_q" value="<?= e($searchQuery) ?>">
                                             <button type="submit" class="kb-badge <?= $isAvail ? 'badge-mint' : 'badge-danger' ?>" style="border:none; cursor:pointer;">
                                                 <?= $isAvail ? '&#10003; In Stock' : 'Restocking' ?>
                                             </button>
@@ -463,10 +490,12 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                     </td>
                                     <td>
                                         <div style="display:flex; gap:6px; align-items:center;">
-                                            <a href="products.php?edit=<?= (int)$prod['id'] ?>" class="kb-btn kb-btn-soft kb-btn-sm">Edit</a>
+                                            <a href="products.php?edit=<?= (int)$prod['id'] ?>&cat=<?= (int)$catFilter ?>&q=<?= urlencode($searchQuery) ?>">Edit</a>
                                             <form method="POST" style="margin:0;" onsubmit="return confirm('Delete <?= e($prod['name']) ?> permanently?');">
                                                 <input type="hidden" name="action" value="delete_product">
                                                 <input type="hidden" name="product_id" value="<?= (int)$prod['id'] ?>">
+                                                <input type="hidden" name="return_cat" value="<?= (int)$catFilter ?>">
+                                                <input type="hidden" name="return_q" value="<?= e($searchQuery) ?>">
                                                 <button type="submit" class="kb-btn kb-btn-danger">Delete</button>
                                             </form>
                                         </div>
@@ -490,6 +519,8 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                 <form method="POST" enctype="multipart/form-data">
                     <input type="hidden" name="action" value="save_product">
                     <input type="hidden" name="product_id" value="<?= (int)($editProduct['id'] ?? 0) ?>">
+                    <input type="hidden" name="return_cat" value="<?= (int)$catFilter ?>">
+                    <input type="hidden" name="return_q" value="<?= e($searchQuery) ?>">
 
                     <div class="kb-field">
                         <label class="kb-label" for="prod_name">Product Name *</label>

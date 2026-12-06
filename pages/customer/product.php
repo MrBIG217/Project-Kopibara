@@ -12,7 +12,7 @@ $pdo = getDB();
 $stmt = $pdo->prepare("SELECT p.*, c.name AS category_name, c.slug AS category_slug
                        FROM products p
                        JOIN categories c ON p.category_id = c.id
-                       WHERE p.id = ?");
+                       WHERE p.id = ? AND c.is_active = 1");
 $stmt->execute([$id]);
 $product = $stmt->fetch();
 

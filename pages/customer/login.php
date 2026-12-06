@@ -139,6 +139,12 @@ $formQuery = isset($_GET['redirect']) ? '?redirect=' . urlencode($safeRedirect) 
                 </div>
             </div>
 
+            <?php if ($safeRedirect === 'checkout.php' && getCartCount() > 0): ?>
+                <div class="kb-alert" style="background:var(--peach-soft); color:var(--peach-ink); border-color:var(--peach); margin-bottom:16px;">
+                    <span>Your <?= getCartCount() ?> <?= getCartCount() === 1 ? 'item is' : 'items are' ?> saved in your bag! Sign in or sign up to finish checking out.</span>
+                </div>
+            <?php endif; ?>
+
             <?php if ($flash): ?>
                 <div class="kb-alert kb-alert-<?= $flash['type'] === 'error' ? 'error' : 'success' ?>" style="margin-bottom:16px;">
                     <span><?= e($flash['message']) ?></span>

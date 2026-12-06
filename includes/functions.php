@@ -261,26 +261,29 @@ function makeKawaiiProductSvg($productName, $isDrink) {
     return 'data:image/svg+xml;utf8,' . rawurlencode($svg);
 }
 
-function getCategoryIconSvg($slug) {
-    $s   = strtolower((string)$slug);
-    $ink = 'currentColor'; // Inherits pill text color cleanly in light & dark mode!
+function getCategoryIconSvg($iconOrSlug) {
+    $s   = strtolower((string)$iconOrSlug);
+    $ink = 'currentColor';
 
-    if (strpos($s, 'matcha') !== false || strpos($s, 'tea') !== false) {
-        return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>';
+    // Matcha / Non-Coffee / Tea / Cup
+    if (in_array($s, ['cup', 'tea', 'matcha'], true) || strpos($s, 'matcha') !== false || strpos($s, 'tea') !== false || strpos($s, 'non-coffee') !== false) {
+        return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="10" y1="2" x2="10" y2="5"/><path d="M7 13h6"/></svg>';
     }
-    if (strpos($s, 'cold') !== false || strpos($s, 'tonic') !== false) {
+    // Cold / Iced / Refreshers
+    if (in_array($s, ['cold', 'snowflake'], true) || strpos($s, 'cold') !== false || strpos($s, 'tonic') !== false) {
         return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/></svg>';
     }
-    if (strpos($s, 'refresh') !== false || strpos($s, 'fruit') !== false || strpos($s, 'soda') !== false) {
-        return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l-1 18H9L8 2Z"/><path d="M12 2V0m4 2 2-2"/></svg>';
-    }
-    if (strpos($s, 'pastr') !== false || strpos($s, 'bake') !== false || strpos($s, 'toast') !== false || strpos($s, 'food') !== false) {
+    // Food / Savories / Pastries
+    if (in_array($s, ['utensils', 'food', 'pastry'], true) || strpos($s, 'pastr') !== false || strpos($s, 'bake') !== false || strpos($s, 'toast') !== false || strpos($s, 'food') !== false) {
         return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 13.11 10.2 5.4c1.5-2 4.5-2 6 0l3.2 4.4a3 3 0 0 1-2.4 4.8H7a3 3 0 0 1-2.4-1.49Z"/></svg>';
     }
-    // Default coffee cup icon
+    // Desserts / Cake
+    if ($s === 'cake' || strpos($s, 'dessert') !== false || strpos($s, 'cake') !== false || strpos($s, 'sweet') !== false) {
+        return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/></svg>';
+    }
+    // Default Coffee
     return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' . $ink . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>';
 }
-
 function getDoodleRaysSvg($color = '#FFD66B') {
     return '<svg class="kb-doodle-rays" width="24" height="22" viewBox="0 0 24 22" fill="none" aria-hidden="true">'
          . '<path d="M3 8L11 3M4 13L18 11M5 18L14 20" stroke="' . e($color) . '" stroke-width="3" stroke-linecap="round"/>'

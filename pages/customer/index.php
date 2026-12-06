@@ -11,7 +11,14 @@ require_once __DIR__ . '/../../includes/header.php';
 $pdo = getDB();
 
 $categories = $pdo->query("SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order ASC")->fetchAll();
-$picks      = $pdo->query("SELECT * FROM products WHERE is_available = 1 ORDER BY is_bestseller DESC, is_featured DESC, id ASC LIMIT 3")->fetchAll();
+$picks = $pdo->query("
+    SELECT p.*
+    FROM products p
+    JOIN categories c ON c.id = p.category_id
+    WHERE p.is_available = 1 AND c.is_active = 1
+    ORDER BY p.is_bestseller DESC, p.is_featured DESC, p.id ASC
+    LIMIT 3
+")->fetchAll();
 $topPromo   = $pdo->query("SELECT * FROM promotions WHERE is_active = 1 ORDER BY discount_percent DESC, id DESC LIMIT 1")->fetch();
 ?>
 
@@ -30,7 +37,7 @@ $topPromo   = $pdo->query("SELECT * FROM promotions WHERE is_active = 1 ORDER BY
 
             <img
                 class="kb-hero-bg-light"
-                src="../../assets/images/random.jpg"
+                src="../../assets/images/Cozy Café Widescreen.webp"
                 alt=""
             >
 
@@ -120,7 +127,7 @@ $topPromo   = $pdo->query("SELECT * FROM promotions WHERE is_active = 1 ORDER BY
     <nav class="kb-cat-strip" aria-label="Quick categories">
         <?php foreach ($categories as $cat): ?>
             <a href="menu.php?category=<?= urlencode($cat['slug']) ?>" class="kb-cat-pill">
-                <?= getCategoryIconSvg($cat['slug']) ?>
+                <?= getCategoryIconSvg($cat['icon'] ?: $cat['slug']) ?>
                 <span><?= e($cat['name']) ?></span>
             </a>
         <?php endforeach; ?>

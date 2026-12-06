@@ -150,7 +150,7 @@ $menuCartSubtotal = getCartSubtotal();
         <?php foreach ($categories as $cat): ?>
             <a href="<?= e(buildMenuUrl(['category' => $cat['slug']])) ?>"
                class="kb-cat-pill <?= $selectedSlug === $cat['slug'] ? 'active' : '' ?>">
-                <?= getCategoryIconSvg($cat['slug']) ?>
+                <?= getCategoryIconSvg($cat['icon'] ?: $cat['slug']) ?>
                 <span><?= e($cat['name']) ?></span>
             </a>
         <?php endforeach; ?>

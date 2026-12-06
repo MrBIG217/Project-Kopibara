@@ -1267,9 +1267,13 @@ button, input, select, textarea { font-family: inherit; }
     border-color: transparent !important; /* Hide straight CSS border when JS stroke draws */
 }
 
-[data-sketch] > *:not(.kb-sketch-svg) {
+[data-sketch]:not(.kb-sticky) {
     position: relative;
-    z-index: 1;
+    border-color: transparent !important;
+}
+
+[data-sketch].kb-sticky {
+    border-color: transparent !important;
 }
 
 .kb-sketch-svg {
@@ -1424,4 +1428,165 @@ button, input, select, textarea { font-family: inherit; }
 
 :root[data-theme="dark"] .kb-hero-bg-dark {
     display: block;
+}
+
+.kb-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    align-items: center;
+}
+.kb-footer-links a {
+    font-weight: 700;
+    transition: color 0.18s ease;
+}
+.kb-footer-links a:hover {
+    color: var(--pink-ink);
+    text-decoration: underline;
+}
+
+.kb-legal-wrap {
+    max-width: 820px;
+    margin: 0 auto;
+}
+.kb-legal-section {
+    padding: 18px 0;
+    border-bottom: 1.5px dashed var(--border);
+}
+.kb-legal-section:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+.kb-legal-section h2 {
+    font-family: var(--font-display);
+    font-size: 1.18rem;
+    color: var(--cocoa);
+    margin-bottom: 8px;
+}
+.kb-legal-section p,
+.kb-legal-section li {
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+    line-height: 1.65;
+}
+.kb-legal-section ul {
+    padding-left: 20px;
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.kb-cert-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+}
+.kb-cert-card {
+    background: var(--surface-soft);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* =========================================================
+   Customer UI Animations & Micro-interactions
+   ========================================================= */
+@keyframes kbFadeSlideUp {
+    from { opacity: 0; transform: translateY(14px) scale(0.985); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes kbSlideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes kbDockUp {
+    from { opacity: 0; transform: translateY(20px) scale(0.96); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes kbPop {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.32); }
+    100% { transform: scale(1); }
+}
+
+@keyframes kbPulseBeacon {
+    0%   { box-shadow: 0 0 0 0 rgba(255, 183, 125, 0.6); }
+    70%  { box-shadow: 0 0 0 10px rgba(255, 183, 125, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 183, 125, 0); }
+}
+
+@keyframes kbDoodleWiggle {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    50%      { transform: rotate(5deg) translateY(-2px); }
+}
+
+/* Flush main spacing when using full-width hero band */
+.kb-main-flush { padding-top: 0; }
+
+.kb-hero-content > * {
+    animation: kbFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.kb-hero-content > *:nth-child(1) { animation-delay: 0.04s; }
+.kb-hero-content > *:nth-child(2) { animation-delay: 0.10s; }
+.kb-hero-content > *:nth-child(3) { animation-delay: 0.16s; }
+.kb-hero-content > *:nth-child(4) { animation-delay: 0.22s; }
+
+/* Page headers, alerts, tabs, and checkout steps */
+.kb-page-head {
+    animation: kbFadeSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.kb-alert {
+    animation: kbSlideDown 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tab-panel.active,
+.kb-step-pane.active,
+.kb-post-add.visible {
+    animation: kbFadeSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Floating Bag Dock entrance */
+.kb-bag-dock.visible {
+    animation: kbDockUp 0.3s var(--bounce) both;
+}
+
+/* Header cart count bounce */
+.kb-count-bubble.is-pop {
+    animation: kbPop 0.36s var(--bounce);
+}
+
+/* Live active step pulse on track.php */
+.kb-tl-step.active .kb-tl-dot {
+    animation: kbPulseBeacon 1.8s infinite;
+}
+
+/* Subtle doodle sway */
+.kb-doodle-rays {
+    animation: kbDoodleWiggle 3.2s ease-in-out infinite;
+    transform-origin: center;
+}
+
+/* Scroll reveal helper (progressive: only hides once JS adds .kb-reveal) */
+.kb-reveal {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+}
+.kb-reveal.is-visible {
+    animation: kbFadeSlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
+}
+
+/* Respect accessibility reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

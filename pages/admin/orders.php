@@ -11,6 +11,16 @@ $adminUser = requireStaffOrAdmin(false); // Accessible by both Admin and Staff
 
 $pdo = getDB();
 
+function getNextOrderAction($status) {
+    $flow = [
+        'pending'   => ['next' => 'accepted',  'label' => 'Confirm Order',    'btn' => 'kb-btn-pink'],
+        'accepted'  => ['next' => 'preparing', 'label' => 'Start Brewing',    'btn' => 'kb-btn-primary'],
+        'preparing' => ['next' => 'ready',     'label' => 'Mark Ready!',      'btn' => 'kb-btn-pink'],
+        'ready'     => ['next' => 'completed', 'label' => 'Complete & Paid',  'btn' => 'kb-btn-soft'],
+    ];
+    return $flow[$status] ?? null;
+}
+
 // Handle Order Status & Payment Status Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action  = $_POST['action'] ?? '';
@@ -182,13 +192,13 @@ require_once __DIR__ . '/../../includes/admin_header.php';
             <?php
             $statusTabs = [
                 'all'       => 'All',
-                'pending'   => 'Pending (' . (int)$countsRow['pending_count'] . ')',
-                'accepted'  => 'Accepted',
-                'preparing' => 'Preparing',
+                'pending'   => 'Received (' . (int)$countsRow['pending_count'] . ')',
+                'accepted'  => 'Confirmed',
+                'preparing' => 'Brewing',
                 'ready'     => 'Ready (' . (int)$countsRow['ready_count'] . ')',
                 'completed' => 'Completed',
                 'cancelled' => 'Cancelled',
-                'rejected'  => 'Rejected',
+                'rejected'  => 'Declined',
             ];
             foreach ($statusTabs as $key => $label):
             ?>
@@ -257,31 +267,25 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                     <td>
                                         <span class="kb-badge <?= $meta['class'] ?>"><?= e($meta['label']) ?></span>
                                     </td>
+                                    <?php $nextAction = getNextOrderAction($ord['order_status']); ?>
                                     <td>
                                         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                            <a href="<?= e(buildOrdersUrl(['view' => $ord['id']])) ?>" class="kb-btn kb-btn-soft kb-btn-sm">Details</a>
-
-                                            <?php if ($ord['order_status'] === 'pending'): ?>
+                                            <?php if ($nextAction): ?>
                                                 <form method="POST" style="margin:0;">
                                                     <input type="hidden" name="action" value="update_status">
                                                     <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">
-                                                    <input type="hidden" name="new_status" value="accepted">
-                                                    <button type="submit" class="kb-btn kb-btn-pink kb-btn-sm">Accept</button>
-                                                </form>
-                                                <form method="POST" style="margin:0;" onsubmit="return confirm('Reject this order?');">
-                                                    <input type="hidden" name="action" value="update_status">
-                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">
-                                                    <input type="hidden" name="new_status" value="rejected">
-                                                    <button type="submit" class="kb-btn kb-btn-danger">Reject</button>
-                                                </form>
-                                            <?php elseif (in_array($ord['order_status'], ['accepted', 'preparing', 'ready'], true)): ?>
-                                                <form method="POST" style="margin:0;" onsubmit="return confirm('Cancel this active order?');">
-                                                    <input type="hidden" name="action" value="update_status">
-                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">
-                                                    <input type="hidden" name="new_status" value="cancelled">
-                                                    <button type="submit" class="kb-btn kb-btn-danger">Cancel</button>
+                                                    <input type="hidden" name="new_status" value="<?= e($nextAction['next']) ?>">
+                                                    <button type="submit"
+                                                            class="kb-btn <?= $nextAction['btn'] ?> kb-btn-sm"
+                                                            <?= $ord['order_status'] === 'ready' ? 'style="border-color:var(--mint); color:var(--mint-ink);"' : '' ?>>
+                                                        <?= e($nextAction['label']) ?> &rarr;
+                                                    </button>
                                                 </form>
                                             <?php endif; ?>
+
+                                            <a href="<?= e(buildOrdersUrl(['view' => $ord['id']])) ?>" class="kb-btn kb-btn-soft kb-btn-sm">
+                                                <?= $isSelected ? 'Viewing' : 'Details' ?>
+                                            </a>
                                         </div>
                                     </td>
                                 </tr>
@@ -295,7 +299,22 @@ require_once __DIR__ . '/../../includes/admin_header.php';
         <!-- Order Details Drawer / Card -->
         <?php if ($inspectedOrder): ?>
             <?php $dMeta = getOrderStatusMeta($inspectedOrder['order_status']); ?>
-            <aside class="kb-card" style="position:sticky; top:90px;">
+            <!-- Order Details Drawer / Card -->
+        <?php if ($inspectedOrder): ?>
+            <?php
+            $dMeta      = getOrderStatusMeta($inspectedOrder['order_status']);
+            $drawerNext = getNextOrderAction($inspectedOrder['order_status']);
+            $flowSteps  = [
+                'pending'   => 'Received',
+                'accepted'  => 'Confirmed',
+                'preparing' => 'Brewing',
+                'ready'     => 'Ready',
+                'completed' => 'Done',
+            ];
+            $flowKeys     = array_keys($flowSteps);
+            $currentStage = array_search($inspectedOrder['order_status'], $flowKeys, true);
+            ?>
+            <aside id="orderInspectorDrawer" class="kb-card" style="position:sticky; top:90px;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding-bottom:14px; border-bottom:1.5px dashed var(--border);">
                     <div>
                         <div style="display:flex; gap:6px; align-items:center; margin-bottom:4px;">
@@ -309,8 +328,31 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                     <a href="<?= e(buildOrdersUrl(['view' => ''])) ?>" class="kb-btn kb-btn-ghost kb-btn-sm">Close &times;</a>
                 </div>
 
+                <!-- Mini 5-Step Progress Indicator -->
+                <?php if ($currentStage !== false): ?>
+                    <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; margin:14px 0 6px;">
+                        <?php $stepNum = 0; foreach ($flowSteps as $label): ?>
+                            <?php
+                            $isDone   = ($stepNum < $currentStage) || ($inspectedOrder['order_status'] === 'completed' && $stepNum === $currentStage);
+                            $isActive = ($stepNum === $currentStage && $inspectedOrder['order_status'] !== 'completed');
+                            $bg       = $isDone ? 'var(--mint-soft)' : ($isActive ? 'var(--peach-soft)' : 'var(--surface-soft)');
+                            $fg       = $isDone ? 'var(--mint-ink)'  : ($isActive ? 'var(--peach-ink)'  : 'var(--ink-subtle)');
+                            $bd       = $isDone ? 'var(--mint)'      : ($isActive ? 'var(--peach)'      : 'var(--border)');
+                            $stepNum++;
+                            ?>
+                            <div style="text-align:center; padding:6px 2px; border-radius:10px; background:<?= $bg ?>; color:<?= $fg ?>; border:1.5px solid <?= $bd ?>; font-size:0.68rem; font-weight:800;">
+                                <?= $isDone ? '&#10003; ' : '' ?><?= e($label) ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="kb-alert kb-alert-error" style="margin:14px 0 6px; padding:8px 12px; font-size:0.82rem;">
+                        <span>This order is <?= e(strtolower($dMeta['label'])) ?>.</span>
+                    </div>
+                <?php endif; ?>
+
                 <!-- Customer & Order Info -->
-                <div style="margin:14px 0; padding:12px 14px; border-radius:var(--radius-sm); background:var(--surface-soft); font-size:0.86rem; display:flex; flex-direction:column; gap:5px;">
+                <div style="margin:12px 0; padding:12px 14px; border-radius:var(--radius-sm); background:var(--surface-soft); font-size:0.86rem; display:flex; flex-direction:column; gap:5px;">
                     <div><strong>Customer:</strong> <?= e($inspectedOrder['customer_name']) ?></div>
                     <div><strong>Contact:</strong> <?= e($inspectedOrder['customer_phone']) ?> &bull; <?= e($inspectedOrder['customer_email']) ?></div>
                     <div><strong>Service:</strong> <?= e(ucfirst(str_replace('_', ' ', $inspectedOrder['order_type']))) ?></div>
@@ -366,23 +408,23 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                     </div>
                 </div>
 
-                <!-- Status & Payment Controls -->
+                <!-- Primary Next-Step & Payment Controls -->
                 <div style="display:flex; flex-direction:column; gap:8px;">
-                    <form method="POST" style="display:flex; gap:8px;">
-                        <input type="hidden" name="action" value="update_status">
-                        <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
-                        <select name="new_status" class="kb-select" style="flex:1;">
-                            <?php foreach (['pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'rejected'] as $st): ?>
-                                <option value="<?= $st ?>" <?= $inspectedOrder['order_status'] === $st ? 'selected' : '' ?>>
-                                    Status: <?= ucfirst($st) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <button type="submit" class="kb-btn kb-btn-primary kb-btn-sm">Save</button>
-                    </form>
+                    <?php if ($drawerNext): ?>
+                        <form method="POST" style="margin:0;">
+                            <input type="hidden" name="action" value="update_status">
+                            <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
+                            <input type="hidden" name="new_status" value="<?= e($drawerNext['next']) ?>">
+                            <button type="submit"
+                                    class="kb-btn <?= $drawerNext['btn'] ?> kb-btn-block"
+                                    <?= $inspectedOrder['order_status'] === 'ready' ? 'style="border-color:var(--mint); color:var(--mint-ink);"' : '' ?>>
+                                <?= e($drawerNext['label']) ?> &rarr;
+                            </button>
+                        </form>
+                    <?php endif; ?>
 
                     <?php if ($inspectedOrder['payment_status'] !== 'paid'): ?>
-                        <form method="POST">
+                        <form method="POST" style="margin:0;">
                             <input type="hidden" name="action" value="toggle_payment">
                             <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
                             <input type="hidden" name="payment_status" value="paid">
@@ -391,10 +433,71 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                             </button>
                         </form>
                     <?php endif; ?>
+
+                    <!-- Collapsible Manual Override & Danger Zone -->
+                    <details style="margin-top:8px; padding-top:12px; border-top:1.5px dashed var(--border);">
+                        <summary style="font-size:0.8rem; font-weight:800; color:var(--ink-muted); cursor:pointer; user-select:none;">
+                            Manual Override / Cancel Order
+                        </summary>
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+                            <form method="POST" style="display:flex; gap:8px; margin:0;">
+                                <input type="hidden" name="action" value="update_status">
+                                <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
+                                <select name="new_status" class="kb-select" style="flex:1;">
+                                    <?php foreach (['pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'rejected'] as $st): ?>
+                                        <option value="<?= $st ?>" <?= $inspectedOrder['order_status'] === $st ? 'selected' : '' ?>>
+                                            <?= e(getOrderStatusMeta($st)['label']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="submit" class="kb-btn kb-btn-primary kb-btn-sm">Save</button>
+                            </form>
+
+                            <?php if ($inspectedOrder['order_status'] === 'pending'): ?>
+                                <form method="POST" style="margin:0;" onsubmit="return confirm('Decline this order?');">
+                                    <input type="hidden" name="action" value="update_status">
+                                    <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
+                                    <input type="hidden" name="new_status" value="rejected">
+                                    <button type="submit" class="kb-btn kb-btn-danger kb-btn-block">Decline Order</button>
+                                </form>
+                            <?php elseif (in_array($inspectedOrder['order_status'], ['accepted', 'preparing', 'ready'], true)): ?>
+                                <form method="POST" style="margin:0;" onsubmit="return confirm('Cancel this active order?');">
+                                    <input type="hidden" name="action" value="update_status">
+                                    <input type="hidden" name="order_id" value="<?= (int)$inspectedOrder['id'] ?>">
+                                    <input type="hidden" name="new_status" value="cancelled">
+                                    <button type="submit" class="kb-btn kb-btn-danger kb-btn-block">Cancel Order</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </details>
                 </div>
             </aside>
         <?php endif; ?>
+        <?php endif; ?>
     </div>
 </main>
+
+<script>
+(function () {
+    const drawer = document.getElementById('orderInspectorDrawer');
+
+    // On mobile/tablet, scroll down to the drawer when inspecting an order
+    if (drawer && window.innerWidth <= 860) {
+        drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // Auto-refresh every 20s when no drawer is open (or while watching Received queue)
+    const watchingPending = <?= json_encode($statusFilter === 'pending') ?>;
+    if (!drawer || watchingPending) {
+        setInterval(function () {
+            const activeTag = document.activeElement ? document.activeElement.tagName : '';
+            if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
+                return; // Don't interrupt staff while typing or picking a filter
+            }
+            window.location.reload();
+        }, 20000);
+    }
+})();
+</script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

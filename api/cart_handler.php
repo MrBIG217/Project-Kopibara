@@ -55,7 +55,12 @@ function handleAddToCart($pdo) {
     }
 
     // 1. Check that the product exists and is available
-    $stmt = $pdo->prepare("SELECT * FROM products WHERE id = ? AND is_available = 1");
+    $stmt = $pdo->prepare("
+    SELECT p.*
+    FROM products p
+    JOIN categories c ON c.id = p.category_id
+    WHERE p.id = ? AND p.is_available = 1 AND c.is_active = 1
+    ");
     $stmt->execute([$productId]);
     $product = $stmt->fetch();
 

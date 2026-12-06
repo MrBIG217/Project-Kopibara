@@ -43,6 +43,7 @@ $pageTitle = 'Bag';
 require_once __DIR__ . '/../../includes/header.php';
 
 $cart     = getCart();
+$user     = currentUser();
 $subtotal = getCartSubtotal();
 $promo    = getAppliedPromo();
 $discount = getCartDiscount($subtotal);
@@ -178,9 +179,23 @@ $topPromo = $pdo->query("SELECT code, discount_percent FROM promotions WHERE is_
                     <span class="tabular"><?= formatPriceDecimal($total) ?></span>
                 </div>
 
+                <?php if ($user): ?>
                 <a href="checkout.php" class="kb-btn kb-btn-pink kb-btn-lg kb-btn-block" style="margin-top:18px;">
                     Checkout &rarr;
                 </a>
+                <?php else: ?>
+                    <div style="margin-top:18px; padding-top:14px; border-top:1.5px dashed var(--border);">
+                        <p style="font-size:0.82rem; color:var(--ink-muted); font-weight:700; text-align:center; margin-bottom:10px;">
+                            Sign in or create a free account to place your order.
+                        </p>
+                        <a href="login.php?redirect=checkout.php" class="kb-btn kb-btn-pink kb-btn-lg kb-btn-block">
+                            Sign In to Checkout &rarr;
+                        </a>
+                        <a href="login.php?redirect=checkout.php&amp;tab=register" class="kb-btn kb-btn-soft kb-btn-sm kb-btn-block" style="margin-top:8px;">
+                            Create Account
+                        </a>
+                    </div>
+                <?php endif; ?>
             </aside>
         </div>
     <?php endif; ?>

@@ -32,6 +32,11 @@ function updateCartUI(data) {
     if (badge) {
         badge.textContent = data.cartCount;
         badge.style.display = data.cartCount > 0 ? 'inline-flex' : 'none';
+        badge.classList.remove('is-pop');
+        void badge.offsetWidth; // Forces browser to restart CSS animation
+        if (data.cartCount > 0) {
+            badge.classList.add('is-pop');
+        }
     }
 
     const dock = document.getElementById('ovMenuCartDock');

@@ -349,3 +349,24 @@ function setupDynamicSketchStrokes() {
         });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
+
+function setupScrollReveals() {
+    const items = document.querySelectorAll('.kb-product-card, .kb-cat-pill, .kb-promo-banner');
+    if (!items.length || !('IntersectionObserver' in window)) return;
+
+    const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+        });
+    }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+
+    items.forEach(function (el, idx) {
+        // Stagger cards slightly within rows without delaying too long
+        const delayMs = (idx % 6) * 45;
+        el.style.setProperty('--reveal-delay', delayMs + 'ms');
+        el.classList.add('kb-reveal');
+        observer.observe(el);
+    });
+}
