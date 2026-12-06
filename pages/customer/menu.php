@@ -150,7 +150,8 @@ $menuCartSubtotal = getCartSubtotal();
         <?php foreach ($categories as $cat): ?>
             <a href="<?= e(buildMenuUrl(['category' => $cat['slug']])) ?>"
                class="kb-cat-pill <?= $selectedSlug === $cat['slug'] ? 'active' : '' ?>">
-                <?= e($cat['name']) ?>
+                <?= getCategoryIconSvg($cat['slug']) ?>
+                <span><?= e($cat['name']) ?></span>
             </a>
         <?php endforeach; ?>
     </div>
@@ -158,7 +159,6 @@ $menuCartSubtotal = getCartSubtotal();
     <!-- Product Grid -->
     <?php if (empty($products)): ?>
         <div class="kb-card kb-empty">
-            <div style="margin-bottom:8px;"><?= getKawaiiMascotSvg(120) ?></div>
             <h2 class="kb-card-title" style="font-size:1.3rem;">Nothing matched that search</h2>
             <p class="kb-sub" style="margin-bottom:18px;">Try another keyword or clear your filters.</p>
             <a href="menu.php" class="kb-btn kb-btn-pink kb-btn-sm">Show All Menu</a>

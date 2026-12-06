@@ -252,7 +252,6 @@ require_once __DIR__ . '/../../includes/admin_header.php';
 
         <?php if (empty($recentOrders)): ?>
             <div style="text-align:center; padding:32px 16px;">
-                <?= getKawaiiMascotSvg(105) ?>
                 <h3 class="kb-card-title" style="margin-top:8px;">No transactions recorded yet</h3>
                 <p class="kb-sub" style="margin-bottom:14px;">Place a test order from the storefront or kiosk to see live sales data here.</p>
                 <a href="<?= CUSTOMER_URL ?>/menu.php" class="kb-btn kb-btn-pink kb-btn-sm">Open Customer Menu &rarr;</a>

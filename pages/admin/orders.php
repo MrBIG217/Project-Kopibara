@@ -206,7 +206,6 @@ require_once __DIR__ . '/../../includes/admin_header.php';
         <section class="kb-card">
             <?php if (empty($orders)): ?>
                 <div style="text-align:center; padding:36px 16px;">
-                    <?= getKawaiiMascotSvg(110) ?>
                     <h2 class="kb-card-title" style="margin-top:8px;">No matching orders</h2>
                     <p class="kb-sub">Try clearing your filters or wait for new customer orders to arrive.</p>
                 </div>

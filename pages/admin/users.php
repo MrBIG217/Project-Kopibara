@@ -244,7 +244,6 @@ require_once __DIR__ . '/../../includes/admin_header.php';
         <section class="kb-card">
             <?php if (empty($users)): ?>
                 <div style="text-align:center; padding:32px 16px;">
-                    <?= getKawaiiMascotSvg(105) ?>
                     <h2 class="kb-card-title" style="margin-top:8px;">No matching accounts</h2>
                     <p class="kb-sub">Switch role tabs above or create a new user account on the right.</p>
                 </div>

@@ -89,7 +89,6 @@ require_once __DIR__ . '/../../includes/header.php';
         <div class="kb-card">
             <?php if (empty($orders)): ?>
                 <div class="kb-empty">
-                    <?= getKawaiiMascotSvg(110) ?>
                     <h2 class="kb-card-title" style="margin-top:8px;">No orders yet</h2>
                     <p class="kb-sub" style="margin-bottom:16px;">Your past orders and receipts will appear here.</p>
                     <a href="menu.php" class="kb-btn kb-btn-pink kb-btn-sm">Browse Menu</a>

@@ -78,7 +78,6 @@ $topPromo = $pdo->query("SELECT code, discount_percent FROM promotions WHERE is_
 
     <?php if (empty($cart)): ?>
         <div class="kb-card kb-empty">
-            <div style="margin-bottom:8px;"><?= getKawaiiMascotSvg(140) ?></div>
             <h2 class="kb-card-title" style="font-size:1.4rem;">Your bag is feeling light</h2>
             <p class="kb-sub" style="margin-bottom:20px;">Pick out a cozy drink or pastry to get started.</p>
             <a href="menu.php" class="kb-btn kb-btn-pink">Explore Menu &rarr;</a>

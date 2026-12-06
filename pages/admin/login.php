@@ -109,7 +109,6 @@ $flash = getFlash();
 
         <section class="kb-card kb-card-lg">
         <div style="text-align:center; margin-bottom:20px;">
-            <?= getKawaiiMascotSvg(115) ?>
             <div style="margin-top:6px;">
                 <span class="kb-badge badge-lavender">Admin &amp; Crew Portal</span>
             </div>

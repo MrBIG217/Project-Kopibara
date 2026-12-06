@@ -70,7 +70,6 @@ if (!$order) {
     <?php if (!$order): ?>
         <div class="kb-card kb-card-lg" style="max-width:540px; margin:0 auto;">
             <div style="text-align:center; margin-bottom:16px;">
-                <?= getKawaiiMascotSvg(110) ?>
                 <h2 class="kb-card-title" style="font-size:1.35rem; margin-top:6px;">Enter your order code</h2>
             </div>
 

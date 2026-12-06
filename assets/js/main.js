@@ -6,6 +6,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     // 0. Light / Dark theme toggle
     setupThemeToggle();
+    setupDynamicSketchStrokes();
 
     // 1. Mobile navigation toggle
     const navToggle = document.getElementById('navToggle');
@@ -201,4 +202,150 @@ function showToast(message) {
     setTimeout(function () {
         toast.classList.remove('show');
     }, 2400);
+}
+
+function setupDynamicSketchStrokes() {
+    // Configure which UI elements get hand-drawn SVG borders
+    const targets = [
+        { selector: '.kb-card:not(.kb-hero)', wobble: 2.0, width: 2.0, double: false, colorVar: '--border-strong' },
+        { selector: '.kb-product-card',       wobble: 1.8, width: 2.0, double: false, colorVar: '--border-strong' },
+        { selector: '.kb-hero',               wobble: 2.8, width: 2.4, double: true,  haloOffset: 0, colorVar: '--border-strong' },
+        { selector: '.kb-promo-banner',       wobble: 2.2, width: 2.2, double: false, dashed: true,  colorVar: '--peach-ink' },
+        { selector: '.kb-btn-pink, .kb-btn-primary, .kb-btn-soft', wobble: 1.3, width: 2.0, double: true, haloOffset: 4, colorVar: '--cocoa' },
+        { selector: '.kb-cat-pill, .kb-nav-links, .kb-pill-link',  wobble: 1.3, width: 1.8, double: false, colorVar: '--border-strong' }
+    ];
+
+    function createRng(seed) {
+        let s = seed >>> 0;
+        return function () {
+            s = (s * 1664525 + 1013904223) >>> 0;
+            return s / 4294967296;
+        };
+    }
+
+    function buildSketchPath(w, h, radius, wobble, rng) {
+        const r = Math.min(radius, w / 2, h / 2);
+        const pts = [];
+        const step = 20; // spacing between anchor dots in px
+
+        function addArc(cx, cy, startDeg, endDeg, steps) {
+            for (let i = 0; i < steps; i++) {
+                const a = ((startDeg + (endDeg - startDeg) * (i / steps)) * Math.PI) / 180;
+                const j = (rng() - 0.5) * wobble * 0.6;
+                pts.push({
+                    x: cx + (r + j) * Math.cos(a),
+                    y: cy + (r + j) * Math.sin(a)
+                });
+            }
+        }
+
+        function addEdge(x1, y1, x2, y2) {
+            const dist = Math.hypot(x2 - x1, y2 - y1);
+            const count = Math.max(1, Math.floor(dist / step));
+            const nx = -(y2 - y1) / (dist || 1);
+            const ny = (x2 - x1) / (dist || 1);
+
+            for (let i = 1; i < count; i++) {
+                const t = i / count;
+                const j = (rng() - 0.5) * wobble * 2;
+                pts.push({
+                    x: x1 + (x2 - x1) * t + nx * j,
+                    y: y1 + (y2 - y1) * t + ny * j
+                });
+            }
+        }
+
+        addArc(r, r, 180, 270, 4);
+        addEdge(r, 0, w - r, 0);
+        addArc(w - r, r, 270, 360, 4);
+        addEdge(w, r, w, h - r);
+        addArc(w - r, h - r, 0, 90, 4);
+        addEdge(w - r, h, r, h);
+        addArc(r, h - r, 90, 180, 4);
+        addEdge(0, h - r, 0, r);
+
+        if (pts.length < 3) return '';
+
+        const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        const start = mid(pts[pts.length - 1], pts[0]);
+        let d = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)}`;
+
+        for (let i = 0; i < pts.length; i++) {
+            const next = pts[(i + 1) % pts.length];
+            const m = mid(pts[i], next);
+            d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${m.x.toFixed(1)} ${m.y.toFixed(1)}`;
+        }
+        return d + ' Z';
+    }
+
+    function renderElementStroke(el, cfg, seed) {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w < 10 || h < 10) return;
+
+        const cs = getComputedStyle(el);
+        const radius = parseFloat(cs.borderTopLeftRadius) || 18;
+        const rootCs = getComputedStyle(document.documentElement);
+        const strokeColor = rootCs.getPropertyValue(cfg.colorVar).trim() || '#47312B';
+
+        let svg = el.querySelector(':scope > .kb-sketch-svg');
+        if (!svg) {
+            svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.classList.add('kb-sketch-svg');
+            svg.setAttribute('aria-hidden', 'true');
+            el.prepend(svg);
+        }
+
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        svg.innerHTML = '';
+
+        const rng = createRng(seed);
+        const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p1.setAttribute('d', buildSketchPath(w, h, radius, cfg.wobble, rng));
+        p1.setAttribute('fill', 'none');
+        p1.setAttribute('stroke', strokeColor);
+        p1.setAttribute('stroke-width', cfg.width);
+        p1.setAttribute('stroke-linecap', 'round');
+        p1.setAttribute('stroke-linejoin', 'round');
+        if (cfg.dashed) p1.setAttribute('stroke-dasharray', '9 6 5 7');
+        svg.appendChild(p1);
+
+        if (cfg.double) {
+            const pad = cfg.haloOffset || 0;
+            const p2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            p2.setAttribute('d', buildSketchPath(w + pad * 2, h + pad * 2, radius + pad, cfg.wobble * 1.15, rng));
+            p2.setAttribute('transform', `translate(${-pad}, ${-pad})`);
+            p2.setAttribute('fill', 'none');
+            p2.setAttribute('stroke', strokeColor);
+            p2.setAttribute('stroke-width', Math.max(1.2, cfg.width - 0.6));
+            p2.setAttribute('stroke-opacity', pad ? '0.4' : '0.35');
+            p2.setAttribute('stroke-linecap', 'round');
+            svg.appendChild(p2);
+        }
+    }
+
+    const ro = new ResizeObserver((entries) => {
+        entries.forEach((entry) => {
+            if (entry.target._sketchRender) entry.target._sketchRender();
+        });
+    });
+
+    let globalSeed = 104729;
+    targets.forEach((cfg) => {
+        document.querySelectorAll(cfg.selector).forEach((el) => {
+            if (el.dataset.sketch === 'done') return;
+            const seed = (globalSeed += 7919);
+            el.dataset.sketch = 'done';
+            el._sketchRender = () => renderElementStroke(el, cfg, seed);
+            el._sketchRender();
+            ro.observe(el);
+        });
+    });
+
+    // Redraw colors when Light / Dark mode toggles
+    new MutationObserver(() => {
+        document.querySelectorAll('[data-sketch="done"]').forEach((el) => {
+            if (el._sketchRender) el._sketchRender();
+        });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }

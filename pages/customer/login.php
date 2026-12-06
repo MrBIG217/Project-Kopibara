@@ -128,7 +128,6 @@ $formQuery = isset($_GET['redirect']) ? '?redirect=' . urlencode($safeRedirect) 
 
         <section class="kb-card kb-card-lg">
             <div style="text-align:center; margin-bottom:18px;">
-                <?= getKawaiiMascotSvg(105) ?>
                 <h1 class="kb-title" style="font-size:1.75rem; margin-top:6px;">Hello, Friend!</h1>
                 <p class="kb-sub">Sign in or join in seconds for faster checkout.</p>
             </div>

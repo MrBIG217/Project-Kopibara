@@ -43,6 +43,23 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
     <script>const BASE_URL = <?= json_encode(BASE_URL) ?>;</script>
 </head>
 <body>
+<!-- Hidden SVG filters for hand-drawn ink wobble -->
+<svg width="0" height="0" style="position:absolute; pointer-events:none;" aria-hidden="true">
+    <defs>
+        <filter id="kb-ink-wobble" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="3" seed="2" result="noise"/>
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+        <filter id="kb-ink-wobble-2" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="3" seed="7" result="noise"/>
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+        <filter id="kb-ink-wobble-3" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="3" seed="14" result="noise"/>
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+    </defs>
+</svg>
 <header class="kb-nav">
     <div class="container kb-nav-inner">
         <a href="<?= CUSTOMER_URL ?>/index.php" class="kb-brand">
@@ -88,6 +105,37 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
             <button type="button" class="kb-nav-toggle" id="navToggle" aria-label="Toggle Menu">&#9776;</button>
         </div>
     </div>
+    
+    
+    <svg class="kb-nav-wave" viewBox="0 0 1200 16" preserveAspectRatio="none" aria-hidden="true">
+
+        <!-- Wave background -->
+        <path
+            d="M0 0 H1200 V7
+            Q1150 15 1100 7
+            T1000 7 T900 7 T800 7
+            T700 7 T600 7 T500 7
+            T400 7 T300 7 T200 7
+            T100 7 T0 7 Z"
+            fill="var(--nav-bg)"
+            stroke="none"
+        />
+
+        <!-- Wavy outline only -->
+        <path
+            d="M1200 7
+            Q1150 15 1100 7
+            T1000 7 T900 7 T800 7
+            T700 7 T600 7 T500 7
+            T400 7 T300 7 T200 7
+            T100 7 T0 7"
+            fill="none"
+            stroke="var(--border-strong)"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+        />
+
+    </svg>
 </header>
 
 <?php if ($flash): ?>

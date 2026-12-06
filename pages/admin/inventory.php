@@ -273,7 +273,6 @@ require_once __DIR__ . '/../../includes/admin_header.php';
 
             <?php if (empty($items)): ?>
                 <div style="text-align:center; padding:32px 16px;">
-                    <?= getKawaiiMascotSvg(105) ?>
                     <h2 class="kb-card-title" style="margin-top:8px;">No matching ingredients</h2>
                     <p class="kb-sub">Clear your filters or add a new ingredient on the right.</p>
                 </div>

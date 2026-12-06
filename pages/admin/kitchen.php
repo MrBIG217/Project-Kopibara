@@ -129,7 +129,6 @@ require_once __DIR__ . '/../../includes/admin_header.php';
 
     <?php if (empty($orders)): ?>
         <div class="kb-card" style="text-align:center; padding:44px 20px;">
-            <div class="kb-float" style="margin:0 auto 8px;"><?= getKawaiiMascotSvg(130) ?></div>
             <h2 class="kb-card-title" style="font-size:1.4rem;">All caught up at the bar!</h2>
             <p class="kb-sub">No <?= $stageFilter === 'active' ? 'active' : 'completed' ?> orders in the kitchen queue right now.</p>
         </div>
