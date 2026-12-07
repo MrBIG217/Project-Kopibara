@@ -96,6 +96,11 @@ $flash = getFlash();
     </script>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/app.css">
 </head>
+
+    <!-- Website Favicon -->
+<link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/images/favicon.png">
+<link rel="apple-touch-icon" href="<?= BASE_URL ?>/assets/images/favicon.png">
+
 <body>
 <main class="container kb-main" style="display:flex; align-items:center; justify-content:center; min-height:92vh;">
     <div style="width:100%; max-width:440px;">
