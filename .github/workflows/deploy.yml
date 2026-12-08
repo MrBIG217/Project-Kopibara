@@ -49,7 +49,8 @@ jobs:
             **/vendor/**
             **/.env
             **/.env.*
-            **/config.production.php
+            **/config.local.php*
+            **/config.production.php*
             **/*.sql
             **/*.log
             **/README.md
