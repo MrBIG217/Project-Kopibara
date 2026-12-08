@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../../includes/functions.php';
 
+refreshCartFromDB();
 $cart = getCart();
 if (empty($cart)) {
     setFlash('error', 'Your bag is empty. Add items before checking out.');

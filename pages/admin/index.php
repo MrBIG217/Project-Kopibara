@@ -74,15 +74,10 @@ for ($i = 6; $i >= 0; $i--) {
 
 // 3. Bestselling Products (Top 5 by quantity sold from valid orders)
 $bestsellers = $pdo->query("
-    SELECT
-        oi.product_name,
-        SUM(oi.quantity) AS units_sold,
-        SUM(oi.line_total) AS revenue
-    FROM order_items oi
-    JOIN orders o ON o.id = oi.order_id
-    WHERE o.order_status NOT IN ('cancelled', 'rejected')
-    GROUP BY oi.product_name
-    ORDER BY units_sold DESC, revenue DESC
+    SELECT name AS product_name, 0 AS units_sold, base_price, 0 AS revenue
+    FROM products
+    WHERE is_bestseller = 1
+    ORDER BY id ASC
     LIMIT 5
 ")->fetchAll();
 
@@ -226,7 +221,7 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                 <div>
                                     <div style="font-weight:800; font-size:0.92rem; color:var(--cocoa);"><?= e($item['product_name']) ?></div>
                                     <div style="font-size:0.78rem; color:var(--ink-muted);">
-                                        <?= $isCatalogFallback ? 'Catalog price: ' . formatPrice($item['revenue']) : (int)$item['units_sold'] . ' sold' ?>
+                                        <?= $isCatalogFallback ? 'Catalog price: ' . formatPrice($item['base_price']) : (int)$item['units_sold'] . ' sold' ?>
                                     </div>
                                 </div>
                             </div>

@@ -37,7 +37,10 @@ $adminInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ?
         })();
     </script>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/app.css">
-    <script>const BASE_URL = <?= json_encode(BASE_URL) ?>;</script>
+    <script>
+    const BASE_URL = <?= json_encode(BASE_URL) ?>;
+    const CURRENCY_SYMBOL = <?= json_encode(CURRENCY_SYMBOL) ?>;
+    </script>
     <style>
         /* ============================================================
            Kopibara Admin & Staff Workspace + Micro-Animations

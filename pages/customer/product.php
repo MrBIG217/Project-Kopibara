@@ -87,12 +87,12 @@ require_once __DIR__ . '/../../includes/header.php';
                                     <span>Regular</span>
                                 </label>
                                 <label class="kb-pill-choice">
-                                    <input type="radio" name="size" value="Large" data-mod="20">
-                                    <span>Large +₱20</span>
+                                    <input type="radio" name="size" value="Large" data-mod="<?= (float)getSizePriceModifier('Large') ?>">
+                                    <span>Large +<?= formatPrice(getSizePriceModifier('Large')) ?></span>
                                 </label>
                                 <label class="kb-pill-choice">
-                                    <input type="radio" name="size" value="Upsize" data-mod="35">
-                                    <span>Upsize +₱35</span>
+                                    <input type="radio" name="size" value="Upsize" data-mod="<?= (float)getSizePriceModifier('Upsize') ?>">
+                                    <span>Upsize +<?= formatPrice(getSizePriceModifier('Upsize')) ?></span>
                                 </label>
                             </div>
                         </div>
@@ -122,7 +122,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         </div>
                     <?php endif; ?>
 
-                    <?php if (!empty($addons)): ?>
+                    <?php if ($isDrink && !empty($addons)): ?>
                         <div class="kb-option-block">
                             <div class="kb-option-label">
                                 <span>Yummy Extras</span>

@@ -69,20 +69,26 @@ function handleAddToCart($pdo) {
     }
 
     // 2. Non-drink items (like pastries/sandwiches) do not have drink options
-    $isDrink = ((int)$product['is_customizable'] === 1);
+$isDrink = ((int)$product['is_customizable'] === 1);
     if (!$isDrink) {
-        $size  = 'Standard';
-        $sugar = 'N/A';
-        $ice   = 'N/A';
+        $size     = 'Standard';
+        $sugar    = 'N/A';
+        $ice      = 'N/A';
+        $addonIds = [];
+    } else {
+        $allowedSizes = ['Regular', 'Large', 'Upsize'];
+        if (!in_array($size, $allowedSizes, true)) {
+            $size = 'Regular';
+        }
+        $addonIds = array_values(array_unique(array_map('intval', $addonIds)));
     }
 
-    // 3. Look up each selected add-on in the database and sum their prices
     $selectedAddons = [];
     $addonsTotal    = 0.0;
     $addonStmt      = $pdo->prepare("SELECT id, name, price FROM product_addons WHERE id = ? AND is_active = 1");
 
     foreach ($addonIds as $addonId) {
-        $addonStmt->execute([(int)$addonId]);
+        $addonStmt->execute([$addonId]);
         $addon = $addonStmt->fetch();
         if ($addon) {
             $selectedAddons[] = $addon;
@@ -90,7 +96,6 @@ function handleAddToCart($pdo) {
         }
     }
 
-    // 4. Calculate total price for 1 item
     $sizeExtra = $isDrink ? getSizePriceModifier($size) : 0.0;
     $unitPrice = (float)$product['base_price'] + $sizeExtra + $addonsTotal;
 

@@ -83,6 +83,64 @@ function getCartDiscount($subtotal) {
     return round($subtotal * ((float)$promo['discount_percent'] / 100), 2);
 }
 
+function refreshCartFromDB() {
+    $pdo = getDB();
+
+    if (!empty($_SESSION['cart'])) {
+        $prodStmt  = $pdo->prepare("
+            SELECT p.*
+            FROM products p
+            JOIN categories c ON c.id = p.category_id
+            WHERE p.id = ? AND p.is_available = 1 AND c.is_active = 1
+        ");
+        $addonStmt = $pdo->prepare("SELECT id, name, price FROM product_addons WHERE id = ? AND is_active = 1");
+
+        foreach ($_SESSION['cart'] as $key => $item) {
+            $prodStmt->execute([(int)$item['product_id']]);
+            $product = $prodStmt->fetch();
+
+            if (!$product) {
+                unset($_SESSION['cart'][$key]);
+                continue;
+            }
+
+            $isDrink   = ((int)$product['is_customizable'] === 1);
+            $sizeExtra = $isDrink ? getSizePriceModifier($item['size'] ?? 'Regular') : 0.0;
+
+            $freshAddons = [];
+            $addonsTotal = 0.0;
+            if ($isDrink && !empty($item['addons'])) {
+                foreach ($item['addons'] as $oldAddon) {
+                    $addonStmt->execute([(int)$oldAddon['id']]);
+                    $fresh = $addonStmt->fetch();
+                    if ($fresh) {
+                        $freshAddons[] = $fresh;
+                        $addonsTotal += (float)$fresh['price'];
+                    }
+                }
+            }
+
+            $_SESSION['cart'][$key]['name']         = $product['name'];
+            $_SESSION['cart'][$key]['addons']       = $freshAddons;
+            $_SESSION['cart'][$key]['unit_price']   = (float)$product['base_price'] + $sizeExtra + $addonsTotal;
+            $_SESSION['cart'][$key]['prep_minutes'] = (int)$product['prep_minutes'];
+        }
+    }
+
+    if (!empty($_SESSION['promo']['code'])) {
+        $promoStmt = $pdo->prepare("SELECT * FROM promotions WHERE UPPER(code) = UPPER(?) AND is_active = 1 LIMIT 1");
+        $promoStmt->execute([$_SESSION['promo']['code']]);
+        $freshPromo = $promoStmt->fetch();
+
+        if ($freshPromo) {
+            $_SESSION['promo'] = $freshPromo;
+        } else {
+            unset($_SESSION['promo']);
+        }
+    }
+}
+
+
 // ------------------------------------------------------------
 // 4. Flash Message Helpers
 // ------------------------------------------------------------

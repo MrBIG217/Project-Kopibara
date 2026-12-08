@@ -42,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle = 'Bag';
 require_once __DIR__ . '/../../includes/header.php';
 
+refreshCartFromDB();
 $cart     = getCart();
 $user     = currentUser();
 $subtotal = getCartSubtotal();

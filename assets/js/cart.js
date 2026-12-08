@@ -3,11 +3,18 @@
 // Handles quick-add, customizer form, and bag updates via api/cart_handler.php.
 // ============================================================
 
+function getCurrencySymbol() {
+    return (typeof CURRENCY_SYMBOL !== 'undefined' && CURRENCY_SYMBOL) ? CURRENCY_SYMBOL : '\u20B1';
+}
+
 function formatPeso(amount) {
     const num = Number(amount || 0);
-    return Math.abs(num - Math.round(num)) < 0.005
-        ? '₱' + Math.round(num)
-        : '₱' + num.toFixed(2);
+    const sym = getCurrencySymbol();
+    const isWhole = Math.abs(num - Math.round(num)) < 0.005;
+    return sym + num.toLocaleString('en-PH', {
+        minimumFractionDigits: isWhole ? 0 : 2,
+        maximumFractionDigits: 2
+    });
 }
 
 async function postCartAction(formData) {
@@ -42,7 +49,10 @@ function updateCartUI(data) {
     const dock = document.getElementById('ovMenuCartDock');
     const summary = document.getElementById('ovMenuCartSummary');
     if (dock && summary) {
-        summary.textContent = data.cartCount + (data.cartCount === 1 ? ' item' : ' items') + ' • ₱' + Number(data.subtotal).toFixed(2);
+        summary.textContent = data.cartCount + (data.cartCount === 1 ? ' item' : ' items') + ' • ' + getCurrencySymbol() + Number(data.subtotal || 0).toLocaleString('en-PH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+    });
         dock.classList.toggle('visible', data.cartCount > 0);
     }
 }
@@ -84,7 +94,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function setupProductForm(form) {
-    const basePrice = parseFloat(form.dataset.basePrice);
+    const basePrice = parseFloat(form.dataset.basePrice) || 0;
     const totalEl   = document.getElementById('liveProductPrice');
     const qtyInput  = document.getElementById('qtyInput');
     const minusBtn  = document.getElementById('qtyMinus');
@@ -99,7 +109,7 @@ function setupProductForm(form) {
             unit += parseFloat(cb.dataset.price || 0);
         });
 
-        const qty = parseInt(qtyInput.value || 1, 10);
+        const qty = Math.max(1, parseInt(qtyInput.value || 1, 10));
         totalEl.textContent = formatPeso(unit * qty);
     }
 
