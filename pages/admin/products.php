@@ -50,14 +50,32 @@ function makeUniqueSlug($pdo, $text, $table = 'products', $ignoreId = 0) {
 }
 
 // Helper for secure product image upload into assets/images/products/
-function handleProductImageUpload($fileInputName, &$errorMsg) {
+function safeSegment($text, $fallback = 'item') {
+    $seg = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', (string)$text), '-'));
+    return $seg !== '' ? $seg : $fallback;
+}
+
+function handleProductImageUpload($fileInputName, $categorySlug, $productSlug, &$errorMsg) {
     if (!isset($_FILES[$fileInputName]) || $_FILES[$fileInputName]['error'] === UPLOAD_ERR_NO_FILE) {
-        return null; // No new file uploaded
+        return null;
     }
 
     $file = $_FILES[$fileInputName];
+    $uploadErrors = [
+        UPLOAD_ERR_INI_SIZE   => 'Image exceeds server upload limit.',
+        UPLOAD_ERR_FORM_SIZE  => 'Image exceeds form upload limit.',
+        UPLOAD_ERR_PARTIAL    => 'Image was only partially uploaded.',
+        UPLOAD_ERR_NO_TMP_DIR => 'Server temporary folder is missing.',
+        UPLOAD_ERR_CANT_WRITE => 'Failed to write image to disk.',
+        UPLOAD_ERR_EXTENSION  => 'Upload blocked by a PHP extension.',
+    ];
     if ($file['error'] !== UPLOAD_ERR_OK) {
-        $errorMsg = 'Image upload failed (error code ' . $file['error'] . ').';
+        $errorMsg = $uploadErrors[$file['error']] ?? ('Image upload failed (code ' . (int)$file['error'] . ').');
+        return false;
+    }
+
+    if (!is_uploaded_file($file['tmp_name'])) {
+        $errorMsg = 'Invalid file upload request.';
         return false;
     }
 
@@ -66,8 +84,6 @@ function handleProductImageUpload($fileInputName, &$errorMsg) {
         return false;
     }
 
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime  = $finfo->file($file['tmp_name']);
     $allowedMimes = [
         'image/jpeg' => 'jpg',
         'image/png'  => 'png',
@@ -89,195 +105,362 @@ function handleProductImageUpload($fileInputName, &$errorMsg) {
         return false;
     }
 
-    $uploadDir = __DIR__ . '/../../assets/images/products';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
+    $catFolder = safeSegment($categorySlug, 'uncategorized');
+    $baseName  = safeSegment($productSlug, 'product');
+    $uploadDir = __DIR__ . '/../../assets/images/products/' . $catFolder;
 
-    $filename = 'prod_' . bin2hex(random_bytes(8)) . '.' . $allowedMimes[$mime];
-    $destPath = $uploadDir . '/' . $filename;
-
-    if (!move_uploaded_file($file['tmp_name'], $destPath)) {
-        $errorMsg = 'Could not save uploaded image to assets/images/products/.';
+    if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0755, true)) {
+        $errorMsg = 'Could not create folder assets/images/products/' . $catFolder . '.';
         return false;
     }
 
-    return 'assets/images/products/' . $filename;
+    $filename = $baseName . '.' . $allowedMimes[$mime];
+    $destPath = $uploadDir . '/' . $filename;
+
+    if (!@move_uploaded_file($file['tmp_name'], $destPath)) {
+        $errorMsg = 'Could not save uploaded image to ' . $catFolder . '/' . $filename . '.';
+        return false;
+    }
+
+    return 'assets/images/products/' . $catFolder . '/' . $filename;
+}
+
+function syncExistingProductImage($currentPath, $categorySlug, $productSlug) {
+    if ($currentPath === '' || strpos($currentPath, 'assets/images/products/') !== 0) {
+        return $currentPath;
+    }
+    $absOld = __DIR__ . '/../../' . $currentPath;
+    if (!is_file($absOld)) {
+        return '';
+    }
+
+    $ext       = strtolower(pathinfo($currentPath, PATHINFO_EXTENSION) ?: 'jpg');
+    $catFolder = safeSegment($categorySlug, 'uncategorized');
+    $baseName  = safeSegment($productSlug, 'product');
+    $newRel    = 'assets/images/products/' . $catFolder . '/' . $baseName . '.' . $ext;
+
+    if ($newRel === $currentPath) {
+        return $currentPath;
+    }
+
+    $newDir = __DIR__ . '/../../assets/images/products/' . $catFolder;
+    if (!is_dir($newDir) && !@mkdir($newDir, 0755, true)) {
+        return $currentPath;
+    }
+
+    $absNew = __DIR__ . '/../../' . $newRel;
+    return @rename($absOld, $absNew) ? $newRel : $currentPath;
+}
+
+
+function getOrCreateFallbackCategoryId($pdo) {
+    $stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = 'uncategorized' LIMIT 1");
+    $stmt->execute();
+    $id = $stmt->fetchColumn();
+    if ($id) {
+        return (int)$id;
+    }
+
+    $ins = $pdo->prepare("INSERT INTO categories (name, slug, sort_order, is_active) VALUES ('Uncategorized', 'uncategorized', 999, 1)");
+    $ins->execute();
+    return (int)$pdo->lastInsertId();
+}
+
+function removeEmptyDirSafe($dirPath) {
+    if (!is_dir($dirPath)) {
+        return;
+    }
+    $items = @scandir($dirPath);
+    if ($items !== false && count(array_diff($items, ['.', '..'])) === 0) {
+        @rmdir($dirPath);
+    }
 }
 
 // Handle POST Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    // 1. Add or Edit Product
-    if ($action === 'save_product') {
-        $productId      = (int)($_POST['product_id'] ?? 0);
-        $name           = trim($_POST['name'] ?? '');
-        $categoryId     = (int)($_POST['category_id'] ?? 0);
-        $basePrice      = (float)($_POST['base_price'] ?? 0);
-        $prepMinutes    = max(1, (int)($_POST['prep_minutes'] ?? 5));
-        $description    = trim($_POST['description'] ?? '');
-        $isCustomizable = isset($_POST['is_customizable']) ? 1 : 0;
-        $isAvailable    = isset($_POST['is_available']) ? 1 : 0;
-        $isBestseller   = isset($_POST['is_bestseller']) ? 1 : 0;
-        $isFeatured     = isset($_POST['is_featured']) ? 1 : 0;
-        $removeImage    = isset($_POST['remove_image']);
+    try {
+        if ($action === 'save_product') {
+            $productId      = (int)($_POST['product_id'] ?? 0);
+            $name           = trim($_POST['name'] ?? '');
+            $categoryId     = (int)($_POST['category_id'] ?? 0);
+            $basePrice      = (float)($_POST['base_price'] ?? 0);
+            $prepMinutes    = max(1, min(180, (int)($_POST['prep_minutes'] ?? 5)));
+            $description    = trim($_POST['description'] ?? '');
+            $isCustomizable = isset($_POST['is_customizable']) ? 1 : 0;
+            $isAvailable    = isset($_POST['is_available']) ? 1 : 0;
+            $isBestseller   = isset($_POST['is_bestseller']) ? 1 : 0;
+            $isFeatured     = isset($_POST['is_featured']) ? 1 : 0;
+            $removeImage    = isset($_POST['remove_image']);
 
-        if ($name === '' || $categoryId <= 0 || $basePrice <= 0) {
-            setFlash('error', 'Please enter a valid product name, category, and price.');
-            redirectProducts($productId > 0 ? ['edit' => $productId] : []);
-            exit;
-        }
+            if ($name === '' || $categoryId <= 0 || $basePrice <= 0) {
+                setFlash('error', 'Please enter a valid product name, category, and price.');
+                redirectProducts($productId > 0 ? ['edit' => $productId] : []);
+            }
 
-        $uploadErr  = '';
-        $uploadedTo = handleProductImageUpload('product_image', $uploadErr);
-        if ($uploadedTo === false) {
-            setFlash('error', $uploadErr);
-            redirectProducts($productId > 0 ? ['edit' => $productId] : []);
-            exit;
-        }
+            $catStmt = $pdo->prepare("SELECT id, slug FROM categories WHERE id = ?");
+            $catStmt->execute([$categoryId]);
+            $categoryRow = $catStmt->fetch();
+            if (!$categoryRow) {
+                setFlash('error', 'Selected category does not exist.');
+                redirectProducts($productId > 0 ? ['edit' => $productId] : []);
+            }
 
-        if ($productId > 0) {
-            // Fetch existing product for current image_path
-            $curStmt = $pdo->prepare("SELECT image_path FROM products WHERE id = ?");
-            $curStmt->execute([$productId]);
-            $existing = $curStmt->fetch();
+            $slug       = makeUniqueSlug($pdo, $name, 'products', $productId);
+            $uploadErr  = '';
+            $uploadedTo = handleProductImageUpload('product_image', $categoryRow['slug'], $slug, $uploadErr);
+            if ($uploadedTo === false) {
+                setFlash('error', $uploadErr);
+                redirectProducts($productId > 0 ? ['edit' => $productId] : []);
+            }
 
-            $finalImage = $existing['image_path'] ?? '';
-            if ($removeImage) {
-                if ($finalImage !== '' && file_exists(__DIR__ . '/../../' . $finalImage)) {
-                    @unlink(__DIR__ . '/../../' . $finalImage);
+            if ($productId > 0) {
+                $curStmt = $pdo->prepare("SELECT image_path FROM products WHERE id = ?");
+                $curStmt->execute([$productId]);
+                $existing = $curStmt->fetch();
+                if (!$existing) {
+                    if ($uploadedTo !== null) {
+                        @unlink(__DIR__ . '/../../' . $uploadedTo);
+                    }
+                    setFlash('error', 'Product not found.');
+                    redirectProducts();
                 }
-                $finalImage = '';
-            }
-            if ($uploadedTo !== null) {
-                if ($finalImage !== '' && file_exists(__DIR__ . '/../../' . $finalImage)) {
-                    @unlink(__DIR__ . '/../../' . $finalImage);
+
+                $finalImage = $existing['image_path'] ?? '';
+                if ($removeImage) {
+                    if ($finalImage !== '' && file_exists(__DIR__ . '/../../' . $finalImage)) {
+                        @unlink(__DIR__ . '/../../' . $finalImage);
+                    }
+                    $finalImage = '';
                 }
-                $finalImage = $uploadedTo;
-            }
+                if ($uploadedTo !== null) {
+                    if ($finalImage !== '' && $finalImage !== $uploadedTo && file_exists(__DIR__ . '/../../' . $finalImage)) {
+                        @unlink(__DIR__ . '/../../' . $finalImage);
+                    }
+                    $finalImage = $uploadedTo;
+                } elseif ($finalImage !== '') {
+                    $finalImage = syncExistingProductImage($finalImage, $categoryRow['slug'], $slug);
+                }
 
-            $slug = makeUniqueSlug($pdo, $name, 'products', $productId);
-            $stmt = $pdo->prepare("
-                UPDATE products
-                SET category_id = ?, name = ?, slug = ?, description = ?, base_price = ?,
-                    image_path = ?, is_bestseller = ?, is_featured = ?, is_available = ?,
-                    is_customizable = ?, prep_minutes = ?
-                WHERE id = ?
-            ");
-            $stmt->execute([
-                $categoryId, $name, $slug, $description, $basePrice,
-                $finalImage, $isBestseller, $isFeatured, $isAvailable,
-                $isCustomizable, $prepMinutes, $productId
-            ]);
-            setFlash('success', "Updated '{$name}'!");
-        } else {
-            $slug       = makeUniqueSlug($pdo, $name, 'products', 0);
-            $finalImage = $uploadedTo ?? '';
-            $stmt = $pdo->prepare("
-                INSERT INTO products
-                    (category_id, name, slug, description, base_price, image_path,
-                     is_bestseller, is_featured, is_available, is_customizable, prep_minutes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-            $stmt->execute([
-                $categoryId, $name, $slug, $description, $basePrice, $finalImage,
-                $isBestseller, $isFeatured, $isAvailable, $isCustomizable, $prepMinutes
-            ]);
-            setFlash('success', "Added '{$name}' to the menu!");
-        }
-
-        redirectProducts();
-        exit;
-    }
-
-    // 2. Quick Toggle Availability
-    if ($action === 'toggle_availability') {
-        $productId = (int)($_POST['product_id'] ?? 0);
-        if ($productId > 0) {
-            $stmt = $pdo->prepare("UPDATE products SET is_available = IF(is_available = 1, 0, 1) WHERE id = ?");
-            $stmt->execute([$productId]);
-            setFlash('success', 'Product availability updated.');
-        }
-        redirectProducts();
-        exit;
-    }
-
-    // 3. Inline Quick Price Update
-    if ($action === 'quick_price') {
-        $productId = (int)($_POST['product_id'] ?? 0);
-        $newPrice  = (float)($_POST['base_price'] ?? 0);
-        if ($productId > 0 && $newPrice > 0) {
-            $stmt = $pdo->prepare("UPDATE products SET base_price = ? WHERE id = ?");
-            $stmt->execute([$newPrice, $productId]);
-            setFlash('success', 'Product price updated to ' . formatPriceDecimal($newPrice) . '.');
-        }
-        redirectProducts();
-        exit;
-    }
-
-    // 4. Delete Product
-    if ($action === 'delete_product') {
-        $productId = (int)($_POST['product_id'] ?? 0);
-        if ($productId > 0) {
-            $curStmt = $pdo->prepare("SELECT image_path FROM products WHERE id = ?");
-            $curStmt->execute([$productId]);
-            $existing = $curStmt->fetch();
-            if ($existing && !empty($existing['image_path']) && file_exists(__DIR__ . '/../../' . $existing['image_path'])) {
-                @unlink(__DIR__ . '/../../' . $existing['image_path']);
-            }
-            $delStmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
-            $delStmt->execute([$productId]);
-            setFlash('success', 'Product deleted from menu.');
-        }
-        redirectProducts();
-        exit;
-    }
-
-    // 5. Add Category
-    if ($action === 'add_category') {
-        $catName = trim($_POST['cat_name'] ?? '');
-        $sortOrd = (int)($_POST['sort_order'] ?? 0);
-        if ($catName !== '') {
-            $catSlug = makeUniqueSlug($pdo, $catName, 'categories', 0);
-            $stmt = $pdo->prepare("INSERT INTO categories (name, slug, sort_order, is_active) VALUES (?, ?, ?, 1)");
-            $stmt->execute([$catName, $catSlug, $sortOrd]);
-            setFlash('success', "Category '{$catName}' created.");
-        }
-        header('Location: products.php?tab=categories');
-        exit;
-    }
-
-    // 6. Toggle Category Active Status
-    if ($action === 'toggle_category') {
-        $catId = (int)($_POST['category_id'] ?? 0);
-        if ($catId > 0) {
-            $stmt = $pdo->prepare("UPDATE categories SET is_active = IF(is_active = 1, 0, 1) WHERE id = ?");
-            $stmt->execute([$catId]);
-            setFlash('success', 'Category visibility updated.');
-        }
-        header('Location: products.php?tab=categories');
-        exit;
-    }
-
-    // 7. Delete Category
-    if ($action === 'delete_category') {
-        $catId = (int)($_POST['category_id'] ?? 0);
-        if ($catId > 0) {
-            $check = $pdo->prepare("SELECT COUNT(*) FROM products WHERE category_id = ?");
-            $check->execute([$catId]);
-            if ((int)$check->fetchColumn() > 0) {
-                setFlash('error', 'Cannot delete a category that still has products assigned to it.');
+                $stmt = $pdo->prepare("
+                    UPDATE products
+                    SET category_id = ?, name = ?, slug = ?, description = ?, base_price = ?,
+                        image_path = ?, is_bestseller = ?, is_featured = ?, is_available = ?,
+                        is_customizable = ?, prep_minutes = ?
+                    WHERE id = ?
+                ");
+                $stmt->execute([
+                    $categoryId, $name, $slug, $description, $basePrice,
+                    $finalImage, $isBestseller, $isFeatured, $isAvailable,
+                    $isCustomizable, $prepMinutes, $productId
+                ]);
+                setFlash('success', "Updated '{$name}'!");
             } else {
-                $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
-                $stmt->execute([$catId]);
-                setFlash('success', 'Category deleted.');
+                $finalImage = $uploadedTo ?? '';
+                $stmt = $pdo->prepare("
+                    INSERT INTO products
+                        (category_id, name, slug, description, base_price, image_path,
+                         is_bestseller, is_featured, is_available, is_customizable, prep_minutes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                $stmt->execute([
+                    $categoryId, $name, $slug, $description, $basePrice, $finalImage,
+                    $isBestseller, $isFeatured, $isAvailable, $isCustomizable, $prepMinutes
+                ]);
+                setFlash('success', "Added '{$name}' to the menu!");
             }
+
+            redirectProducts();
         }
-        header('Location: products.php?tab=categories');
+
+        if ($action === 'toggle_availability') {
+            $productId = (int)($_POST['product_id'] ?? 0);
+            if ($productId <= 0) {
+                setFlash('error', 'Invalid product selected.');
+            } else {
+                $stmt = $pdo->prepare("UPDATE products SET is_available = IF(is_available = 1, 0, 1) WHERE id = ?");
+                $stmt->execute([$productId]);
+                setFlash('success', 'Product availability updated.');
+            }
+            redirectProducts();
+        }
+
+        if ($action === 'quick_price') {
+            $productId = (int)($_POST['product_id'] ?? 0);
+            $newPrice  = (float)($_POST['base_price'] ?? 0);
+            if ($productId <= 0 || $newPrice <= 0) {
+                setFlash('error', 'Price must be greater than zero.');
+            } else {
+                $stmt = $pdo->prepare("UPDATE products SET base_price = ? WHERE id = ?");
+                $stmt->execute([$newPrice, $productId]);
+                setFlash('success', 'Product price updated to ' . formatPriceDecimal($newPrice) . '.');
+            }
+            redirectProducts();
+        }
+
+        if ($action === 'delete_product') {
+            $productId = (int)($_POST['product_id'] ?? 0);
+            if ($productId <= 0) {
+                setFlash('error', 'Invalid product ID.');
+            } else {
+                $curStmt = $pdo->prepare("SELECT image_path FROM products WHERE id = ?");
+                $curStmt->execute([$productId]);
+                $existing = $curStmt->fetch();
+                $delStmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
+                $delStmt->execute([$productId]);
+                if ($existing && !empty($existing['image_path']) && file_exists(__DIR__ . '/../../' . $existing['image_path'])) {
+                    @unlink(__DIR__ . '/../../' . $existing['image_path']);
+                }
+                setFlash('success', 'Product deleted from menu.');
+            }
+            redirectProducts();
+        }
+
+        if ($action === 'save_category') {
+            $catId   = (int)($_POST['category_id'] ?? 0);
+            $catName = trim($_POST['cat_name'] ?? '');
+            $sortOrd = max(0, (int)($_POST['sort_order'] ?? 0));
+
+            if ($catName === '') {
+                setFlash('error', 'Category name cannot be empty.');
+                header('Location: products.php?tab=categories' . ($catId > 0 ? '&edit_cat=' . $catId : ''));
+                exit;
+            }
+
+            $dupStmt = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE LOWER(name) = LOWER(?) AND id != ?");
+            $dupStmt->execute([$catName, $catId]);
+            if ((int)$dupStmt->fetchColumn() > 0) {
+                setFlash('error', "Category '{$catName}' already exists.");
+                header('Location: products.php?tab=categories' . ($catId > 0 ? '&edit_cat=' . $catId : ''));
+                exit;
+            }
+
+            $catSlug = makeUniqueSlug($pdo, $catName, 'categories', $catId);
+
+            if ($catId > 0) {
+                $oldStmt = $pdo->prepare("SELECT slug FROM categories WHERE id = ?");
+                $oldStmt->execute([$catId]);
+                $oldCat = $oldStmt->fetch();
+                if (!$oldCat) {
+                    setFlash('error', 'Category not found.');
+                    header('Location: products.php?tab=categories');
+                    exit;
+                }
+
+                $pdo->beginTransaction();
+                $stmt = $pdo->prepare("UPDATE categories SET name = ?, slug = ?, sort_order = ? WHERE id = ?");
+                $stmt->execute([$catName, $catSlug, $sortOrd, $catId]);
+
+                $oldSlug = $oldCat['slug'];
+                if ($oldSlug !== $catSlug) {
+                    $oldPrefix = 'assets/images/products/' . safeSegment($oldSlug, 'uncategorized') . '/';
+                    $newPrefix = 'assets/images/products/' . safeSegment($catSlug, 'uncategorized') . '/';
+                    $oldDir    = __DIR__ . '/../../' . rtrim($oldPrefix, '/');
+                    $newDir    = __DIR__ . '/../../' . rtrim($newPrefix, '/');
+
+                    if (is_dir($oldDir) && !is_dir($newDir) && @rename($oldDir, $newDir)) {
+                        $imgUpd = $pdo->prepare("
+                            UPDATE products
+                            SET image_path = REPLACE(image_path, ?, ?)
+                            WHERE category_id = ? AND image_path LIKE ?
+                        ");
+                        $imgUpd->execute([$oldPrefix, $newPrefix, $catId, $oldPrefix . '%']);
+                    }
+                }
+                $pdo->commit();
+                setFlash('success', "Category updated to '{$catName}'.");
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO categories (name, slug, sort_order, is_active) VALUES (?, ?, ?, 1)");
+                $stmt->execute([$catName, $catSlug, $sortOrd]);
+                setFlash('success', "Category '{$catName}' created.");
+            }
+
+            header('Location: products.php?tab=categories');
+            exit;
+        }
+
+        if ($action === 'toggle_category') {
+            $catId = (int)($_POST['category_id'] ?? 0);
+            if ($catId > 0) {
+                $stmt = $pdo->prepare("UPDATE categories SET is_active = IF(is_active = 1, 0, 1) WHERE id = ?");
+                $stmt->execute([$catId]);
+                setFlash('success', 'Category visibility updated.');
+            }
+            header('Location: products.php?tab=categories');
+            exit;
+        }
+
+        if ($action === 'delete_category') {
+            $catId = (int)($_POST['category_id'] ?? 0);
+            if ($catId <= 0) {
+                setFlash('error', 'Invalid category selected.');
+                header('Location: products.php?tab=categories');
+                exit;
+            }
+
+            $catStmt = $pdo->prepare("SELECT id, name, slug FROM categories WHERE id = ?");
+            $catStmt->execute([$catId]);
+            $targetCat = $catStmt->fetch();
+            if (!$targetCat) {
+                setFlash('error', 'Category not found.');
+                header('Location: products.php?tab=categories');
+                exit;
+            }
+
+            $prodStmt = $pdo->prepare("SELECT id, slug, image_path FROM products WHERE category_id = ?");
+            $prodStmt->execute([$catId]);
+            $catProducts = $prodStmt->fetchAll();
+
+            if (!empty($catProducts) && $targetCat['slug'] === 'uncategorized') {
+                setFlash('error', 'Cannot delete "Uncategorized" while it still contains products.');
+                header('Location: products.php?tab=categories');
+                exit;
+            }
+
+            $pdo->beginTransaction();
+
+            if (!empty($catProducts)) {
+                $fallbackId = getOrCreateFallbackCategoryId($pdo);
+                $moveStmt   = $pdo->prepare("UPDATE products SET category_id = ?, image_path = ? WHERE id = ?");
+
+                foreach ($catProducts as $prod) {
+                    $newImg = '';
+                    if (!empty($prod['image_path'])) {
+                        $moved  = syncExistingProductImage($prod['image_path'], 'uncategorized', $prod['slug']);
+                        $newImg = ($moved !== '' && is_file(__DIR__ . '/../../' . $moved)) ? $moved : '';
+                    }
+                    $moveStmt->execute([$fallbackId, $newImg, (int)$prod['id']]);
+                }
+            }
+
+            $delStmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
+            $delStmt->execute([$catId]);
+            $pdo->commit();
+
+            removeEmptyDirSafe(__DIR__ . '/../../assets/images/products/' . safeSegment($targetCat['slug'], 'uncategorized'));
+
+            $movedNote = !empty($catProducts)
+                ? ' Moved ' . count($catProducts) . ' product(s) to Uncategorized.'
+                : '';
+            setFlash('success', "Category '{$targetCat['name']}' deleted." . $movedNote);
+            header('Location: products.php?tab=categories');
+            exit;
+        }
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('Admin products error: ' . $e->getMessage());
+        setFlash('error', 'Operation failed: ' . $e->getMessage());
+        $fallback = ($action === 'save_category' || $action === 'toggle_category' || $action === 'delete_category')
+            ? 'products.php?tab=categories'
+            : 'products.php';
+        header('Location: ' . $fallback);
         exit;
     }
 }
+
 
 // Fetch Categories & Products
 $categories = $pdo->query("
@@ -324,6 +507,14 @@ if ($editId > 0) {
     $editProduct = $eStmt->fetch();
 }
 
+$editCatId    = (int)($_GET['edit_cat'] ?? 0);
+$editCategory = null;
+if ($editCatId > 0) {
+    $cStmt = $pdo->prepare("SELECT * FROM categories WHERE id = ?");
+    $cStmt->execute([$editCatId]);
+    $editCategory = $cStmt->fetch();
+}
+
 $pageTitle = 'Product Management';
 require_once __DIR__ . '/../../includes/admin_header.php';
 ?>
@@ -362,7 +553,7 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                         </thead>
                         <tbody>
                             <?php foreach ($categories as $cat): ?>
-                                <tr>
+                                <tr style="<?= ($editCategory && (int)$editCategory['id'] === (int)$cat['id']) ? 'background:var(--pink-soft);' : '' ?>">
                                     <td class="mono"><?= (int)$cat['sort_order'] ?></td>
                                     <td><strong><?= e($cat['name']) ?></strong></td>
                                     <td><span class="kb-badge badge-neutral"><?= (int)$cat['product_count'] ?> items</span></td>
@@ -376,12 +567,13 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                             <form method="POST" style="margin:0;">
                                                 <input type="hidden" name="action" value="toggle_category">
                                                 <input type="hidden" name="category_id" value="<?= (int)$cat['id'] ?>">
+                                                <a href="products.php?tab=categories&edit_cat=<?= (int)$cat['id'] ?>" class="kb-btn kb-btn-soft kb-btn-sm">Edit</a>
                                                 <button type="submit" class="kb-btn kb-btn-soft kb-btn-sm">
                                                     <?= (int)$cat['is_active'] === 1 ? 'Hide' : 'Show' ?>
                                                 </button>
                                             </form>
-                                            <?php if ((int)$cat['product_count'] === 0): ?>
-                                                <form method="POST" style="margin:0;" onsubmit="return confirm('Delete this empty category?');">
+                                            <?php if ($cat['slug'] !== 'uncategorized' || (int)$cat['product_count'] === 0): ?>
+                                                <form method="POST" style="margin:0;" onsubmit="return confirm('Delete <?= e($cat['name']) ?>? Any products inside will move to Uncategorized.');">
                                                     <input type="hidden" name="action" value="delete_category">
                                                     <input type="hidden" name="category_id" value="<?= (int)$cat['id'] ?>">
                                                     <button type="submit" class="kb-btn kb-btn-danger">Delete</button>
@@ -397,18 +589,26 @@ require_once __DIR__ . '/../../includes/admin_header.php';
             </section>
 
             <aside class="kb-card">
-                <h2 class="kb-card-title" style="margin-bottom:14px;">Add New Category</h2>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                    <h2 class="kb-card-title"><?= $editCategory ? 'Edit Category' : 'Add New Category' ?></h2>
+                    <?php if ($editCategory): ?>
+                        <a href="products.php?tab=categories" class="kb-btn kb-btn-ghost kb-btn-sm">+ New Instead</a>
+                    <?php endif; ?>
+                </div>
                 <form method="POST">
-                    <input type="hidden" name="action" value="add_category">
+                    <input type="hidden" name="action" value="save_category">
+                    <input type="hidden" name="category_id" value="<?= (int)($editCategory['id'] ?? 0) ?>">
                     <div class="kb-field">
                         <label class="kb-label" for="cat_name">Category Name *</label>
-                        <input type="text" id="cat_name" name="cat_name" class="kb-input" placeholder="e.g., Seasonal Specials" required>
+                        <input type="text" id="cat_name" name="cat_name" class="kb-input" placeholder="e.g., Seasonal Specials" value="<?= e($editCategory['name'] ?? '') ?>" required>
                     </div>
                     <div class="kb-field">
                         <label class="kb-label" for="sort_order">Display Order</label>
-                        <input type="number" id="sort_order" name="sort_order" class="kb-input" value="<?= count($categories) + 1 ?>">
+                        <input type="number" min="0" id="sort_order" name="sort_order" class="kb-input" value="<?= (int)($editCategory['sort_order'] ?? (count($categories) + 1)) ?>">
                     </div>
-                    <button type="submit" class="kb-btn kb-btn-pink kb-btn-block">Create Category</button>
+                    <button type="submit" class="kb-btn kb-btn-pink kb-btn-block">
+                        <?= $editCategory ? 'Save Category Changes' : 'Create Category' ?>
+                    </button>
                 </form>
             </aside>
         </div>

@@ -199,11 +199,13 @@ function getProductVisual($product) {
 
     if ($imgPath !== '') {
         $cleanPath = ltrim($imgPath, '/');
-        if (file_exists(__DIR__ . '/../' . $cleanPath)) {
-            return BASE_URL . '/' . e($cleanPath);
+        $rootFile  = __DIR__ . '/../' . $cleanPath;
+        if (is_file($rootFile)) {
+            return BASE_URL . '/' . e($cleanPath) . '?v=' . filemtime($rootFile);
         }
-        if (file_exists(__DIR__ . '/../assets/images/' . $cleanPath)) {
-            return BASE_URL . '/assets/images/' . e($cleanPath);
+        $imgFile = __DIR__ . '/../assets/images/' . $cleanPath;
+        if (is_file($imgFile)) {
+            return BASE_URL . '/assets/images/' . e($cleanPath) . '?v=' . filemtime($imgFile);
         }
     }
 
