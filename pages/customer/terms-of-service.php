@@ -22,7 +22,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="kb-legal-section">
                 <h2>2. Pricing &amp; Payments</h2>
                 <ul>
-                    <li>All menu prices and customization add-ons are listed in Philippine Pesos (<?= KB_CURRENCY_SYMBOL ?>).</li>
+                    <li>All menu prices and customization add-ons are listed in Philippine Pesos (<?= CURRENCY_SYMBOL ?>).</li>
                     <li>Accepted payment methods include Cash at the counter, QR / E-Wallet (GCash, Maya, QRPh), and Card.</li>
                     <li>Orders paid in-store must be settled upon pickup or table service.</li>
                 </ul>

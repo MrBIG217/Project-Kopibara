@@ -12,48 +12,16 @@ $adminUser = requireStaffOrAdmin(true);
 $pdo = getDB();
 
 // 1. KPI Summary Metrics (excluding cancelled & rejected orders from revenue)
-
 $salesRow = $pdo->query("
     SELECT
-        COALESCE(SUM(
-            CASE
-                WHEN payment_status = 'paid'
-                 AND order_status NOT IN ('cancelled', 'rejected')
-                THEN total
-                ELSE 0
-            END
-        ), 0) AS total_sales,
-
-        COALESCE(SUM(
-            CASE
-                WHEN DATE(created_at) = CURDATE()
-                 AND payment_status = 'paid'
-                 AND order_status NOT IN ('cancelled', 'rejected')
-                THEN total
-                ELSE 0
-            END
-        ), 0) AS today_sales,
-
+        COALESCE(SUM(CASE WHEN order_status NOT IN ('cancelled', 'rejected') THEN total ELSE 0 END), 0) AS total_sales,
+        COALESCE(SUM(CASE WHEN DATE(created_at) = CURDATE() AND order_status NOT IN ('cancelled', 'rejected') THEN total ELSE 0 END), 0) AS today_sales,
         COUNT(*) AS total_orders,
-
-        SUM(CASE
-            WHEN order_status = 'pending' THEN 1
-            ELSE 0
-        END) AS pending_orders,
-
-        SUM(CASE
-            WHEN order_source = 'online' THEN 1
-            ELSE 0
-        END) AS online_orders,
-
-        SUM(CASE
-            WHEN order_source = 'kiosk' THEN 1
-            ELSE 0
-        END) AS kiosk_orders
-
+        SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END) AS pending_orders,
+        SUM(CASE WHEN order_source = 'online' THEN 1 ELSE 0 END) AS online_orders,
+        SUM(CASE WHEN order_source = 'kiosk' THEN 1 ELSE 0 END) AS kiosk_orders
     FROM orders
 ")->fetch();
-
 
 $totalSales    = (float)($salesRow['total_sales'] ?? 0);
 $todaySales    = (float)($salesRow['today_sales'] ?? 0);
