@@ -1,0 +1,64 @@
+
+name: Kopibara - Deploy to InfinityFree
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kopibara-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Kopibara Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # 1. Get the latest repository files
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      # 2. Deploy the project root
+      - name: Upload to InfinityFree
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+
+          protocol: ftp
+          port: 21
+
+          local-dir: ./
+          server-dir: /htdocs/
+
+          # Protect development and private files
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/node_modules/**
+            **/vendor/**
+            **/.env
+            **/.env.*
+            **/config.local.php*
+            **/config.production.php*
+            **/*.sql
+            **/*.log
+            **/README.md
+            **/LICENSE
+            **/.DS_Store
+
+          # Do not delete the entire hosting directory
+          dangerous-clean-slate: false
+
+          # Allow enough time for shared hosting
+          timeout: 60000

@@ -20,6 +20,11 @@ $adminInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ?
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= isset($pageTitle) ? e($pageTitle) . ' | ' : '' ?><?= APP_NAME ?> Studio</title>
+
+    <!-- Website Favicon -->
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/images/favicon.png">
+    <link rel="apple-touch-icon" href="<?= BASE_URL ?>/assets/images/favicon.png">
+    
     <script>
         (function () {
             try {

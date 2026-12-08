@@ -24,8 +24,16 @@ function getDB() {
         try {
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
         } catch (PDOException $e) {
-            die('Database connection failed: ' . $e->getMessage() .
-                '<br>Make sure MySQL is running in XAMPP and the database "' . DB_NAME . '" exists.');
+
+            error_log('Kopibara DB Error: ' . $e->getMessage());
+        
+            if (defined('APP_ENV') && APP_ENV === 'local') {
+                die('Database connection failed: ' .
+                    htmlspecialchars($e->getMessage()));
+            }
+        
+            http_response_code(500);
+            die('Database connection unavailable. Please try again later.');
         }
     }
 
