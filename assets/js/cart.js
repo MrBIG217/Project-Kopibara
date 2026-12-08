@@ -4,7 +4,7 @@
 // ============================================================
 
 function getCurrencySymbol() {
-    return (typeof CURRENCY_SYMBOL !== 'undefined' && CURRENCY_SYMBOL) ? CURRENCY_SYMBOL : '\u20B1';
+    return (typeof APP_CURRENCY !== 'undefined' && APP_CURRENCY) ? APP_CURRENCY : '\u20B1';
 }
 
 function formatPeso(amount) {

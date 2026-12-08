@@ -12,7 +12,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // App information
 define('APP_NAME', 'Kopibara');
 define('APP_TAGLINE', 'Sip. Relax. Repeat.');
-define('CURRENCY_SYMBOL', '₱');
+define('APP_CURRENCY', "\u{20B1}");
 
 // Automatically detect project root URL
 $currentDir = str_replace(

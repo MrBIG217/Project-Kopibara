@@ -39,7 +39,7 @@ $adminInitials = strtoupper(substr($parts[0] ?? 'K', 0, 1) . (isset($parts[1]) ?
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/app.css">
     <script>
     const BASE_URL = <?= json_encode(BASE_URL) ?>;
-    const CURRENCY_SYMBOL = <?= json_encode(CURRENCY_SYMBOL) ?>;
+    const APP_CURRENCY = <?= json_encode(APP_CURRENCY) ?>;
     </script>
     <style>
         /* ============================================================

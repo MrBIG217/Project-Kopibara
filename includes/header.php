@@ -47,8 +47,8 @@ $isWorkspaceUser = ($user && in_array($user['role'], ['admin', 'staff'], true));
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/app.css">
     <script>
     const BASE_URL = <?= json_encode(BASE_URL) ?>;
-    const CURRENCY_SYMBOL = <?= json_encode(CURRENCY_SYMBOL) ?>;
-</script>
+    const APP_CURRENCY = <?= json_encode(APP_CURRENCY) ?>;
+    </script>
 </head>
 <body>
 <!-- Hidden SVG filters for hand-drawn ink wobble -->
