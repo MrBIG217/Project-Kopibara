@@ -11,8 +11,12 @@ $isBestseller = !empty($product['is_bestseller']);
 $productUrl   = CUSTOMER_URL . '/product.php?id=' . (int)$product['id'];
 ?>
 <article class="kb-product-card <?= $isAvailable ? '' : 'is-soldout' ?>">
-    <a href="<?= $productUrl ?>" class="kb-product-thumb" aria-label="<?= e($product['name']) ?>">
-        <img src="<?= $imgSrc ?>" alt="<?= e($product['name']) ?>" loading="lazy">
+        <?php
+        $isPhoto = isRealProductPhoto($imgSrc);
+        $focus   = normalizeImageFocus($product['image_focus'] ?? '50% 50%');
+        ?>
+            <a href="<?= $productUrl ?>" class="kb-product-thumb <?= $isPhoto ? 'is-photo' : '' ?>" aria-label="<?= e($product['name']) ?>">
+                <img src="<?= $imgSrc ?>" alt="<?= e($product['name']) ?>" loading="lazy" <?= $isPhoto ? 'style="object-position:' . e($focus) . ';"' : '' ?>>
 
         <?php if ($isBestseller): ?>
             <span class="kb-badge badge-peach kb-thumb-tag">&#9733; Popular</span>

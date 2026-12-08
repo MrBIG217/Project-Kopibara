@@ -113,6 +113,7 @@ $isDrink = ((int)$product['is_customizable'] === 1);
             'product_id'   => $productId,
             'name'         => $product['name'],
             'image'        => getProductVisual($product),
+            'image_focus'  => normalizeImageFocus($product['image_focus'] ?? '50% 50%'),
             'size'         => $size,
             'sugar_level'  => $sugar,
             'ice_level'    => $ice,

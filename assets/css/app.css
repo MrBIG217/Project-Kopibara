@@ -1590,3 +1590,66 @@ button, input, select, textarea { font-family: inherit; }
         transition-duration: 0.01ms !important;
     }
 }
+
+.kb-product-thumb.is-photo,
+.kb-stage.is-photo,
+.kb-cart-thumb.is-photo {
+    padding: 0;
+}
+
+.kb-product-thumb.is-photo img,
+.kb-stage.is-photo img,
+.kb-cart-thumb.is-photo {
+    object-fit: cover;
+}
+
+.kb-focus-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface-soft);
+    cursor: crosshair;
+    user-select: none;
+}
+
+.kb-focus-stage img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+}
+
+.kb-focus-dot {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2.5px solid #fff;
+    background: var(--pink);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.kb-focus-previews {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    margin-top: 8px;
+}
+
+.kb-focus-mini {
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--surface-soft);
+}
+
+.kb-focus-mini img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}

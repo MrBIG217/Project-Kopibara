@@ -124,6 +124,7 @@ function refreshCartFromDB() {
             $_SESSION['cart'][$key]['addons']       = $freshAddons;
             $_SESSION['cart'][$key]['unit_price']   = (float)$product['base_price'] + $sizeExtra + $addonsTotal;
             $_SESSION['cart'][$key]['prep_minutes'] = (int)$product['prep_minutes'];
+            $_SESSION['cart'][$key]['image_focus'] = normalizeImageFocus($product['image_focus'] ?? '50% 50%');
         }
     }
 
@@ -212,6 +213,19 @@ function getProductVisual($product) {
     $name    = $product['name'] ?? 'Kopibara';
     $isDrink = !empty($product['is_customizable']);
     return makeKawaiiProductSvg($name, $isDrink);
+}
+
+function isRealProductPhoto($imgSrc) {
+    return strpos((string)$imgSrc, 'data:image/svg+xml') !== 0;
+}
+
+function normalizeImageFocus($focus) {
+    if (preg_match('/^\s*(\d{1,3})%\s+(\d{1,3})%\s*$/', (string)$focus, $m)) {
+        $x = max(0, min(100, (int)$m[1]));
+        $y = max(0, min(100, (int)$m[2]));
+        return "{$x}% {$y}%";
+    }
+    return '50% 50%';
 }
 
 /**

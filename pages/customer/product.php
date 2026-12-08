@@ -40,8 +40,13 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="kb-detail-grid">
         <!-- Left: Cute Stage & Short Note -->
         <aside class="kb-card">
-            <div class="kb-stage">
-                <img src="<?= getProductVisual($product) ?>" alt="<?= e($product['name']) ?>">
+            <?php
+            $stageSrc     = getProductVisual($product);
+            $stageIsPhoto = isRealProductPhoto($stageSrc);
+            $stageFocus   = normalizeImageFocus($product['image_focus'] ?? '50% 50%');
+            ?>
+            <div class="kb-stage <?= $stageIsPhoto ? 'is-photo' : '' ?>">
+                <img src="<?= $stageSrc ?>" alt="<?= e($product['name']) ?>" <?= $stageIsPhoto ? 'style="object-position:' . e($stageFocus) . ';"' : '' ?>>
 
                 <?php if (!empty($product['is_bestseller'])): ?>
                     <span class="kb-badge badge-peach kb-thumb-tag">&#9733; Bestseller</span>

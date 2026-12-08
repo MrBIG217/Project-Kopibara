@@ -105,7 +105,11 @@ $topPromo = $pdo->query("SELECT code, discount_percent FROM promotions WHERE is_
                     }
                     ?>
                     <div class="kb-cart-row">
-                        <img src="<?= $thumb ?>" alt="<?= e($item['name']) ?>" class="kb-cart-thumb">
+                        <?php
+                        $thumbIsPhoto = isRealProductPhoto($thumb);
+                        $thumbFocus   = normalizeImageFocus($item['image_focus'] ?? '50% 50%');
+                        ?>
+                        <img src="<?= $thumb ?>" alt="<?= e($item['name']) ?>" class="kb-cart-thumb <?= $thumbIsPhoto ? 'is-photo' : '' ?>" <?= $thumbIsPhoto ? 'style="object-position:' . e($thumbFocus) . ';"' : '' ?>>
 
                         <div>
                             <a href="product.php?id=<?= (int)$item['product_id'] ?>" class="kb-card-title" style="font-size:1.05rem;">

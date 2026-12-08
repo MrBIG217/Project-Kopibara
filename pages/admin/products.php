@@ -192,6 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $isAvailable    = isset($_POST['is_available']) ? 1 : 0;
             $isBestseller   = isset($_POST['is_bestseller']) ? 1 : 0;
             $isFeatured     = isset($_POST['is_featured']) ? 1 : 0;
+            $imageFocus = $removeImage ? '50% 50%' : normalizeImageFocus($_POST['image_focus'] ?? '50% 50%');
             $removeImage    = isset($_POST['remove_image']);
 
             if ($name === '' || $categoryId <= 0 || $basePrice <= 0) {
@@ -246,26 +247,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $pdo->prepare("
                     UPDATE products
                     SET category_id = ?, name = ?, slug = ?, description = ?, base_price = ?,
-                        image_path = ?, is_bestseller = ?, is_featured = ?, is_available = ?,
-                        is_customizable = ?, prep_minutes = ?
+                        image_path = ?, image_focus = ?, is_bestseller = ?, is_featured = ?,
+                        is_available = ?, is_customizable = ?, prep_minutes = ?
                     WHERE id = ?
                 ");
                 $stmt->execute([
                     $categoryId, $name, $slug, $description, $basePrice,
-                    $finalImage, $isBestseller, $isFeatured, $isAvailable,
-                    $isCustomizable, $prepMinutes, $productId
+                    $finalImage, $imageFocus, $isBestseller, $isFeatured,
+                    $isAvailable, $isCustomizable, $prepMinutes, $productId
                 ]);
                 setFlash('success', "Updated '{$name}'!");
             } else {
                 $finalImage = $uploadedTo ?? '';
                 $stmt = $pdo->prepare("
                     INSERT INTO products
-                        (category_id, name, slug, description, base_price, image_path,
+                        (category_id, name, slug, description, base_price, image_path, image_focus,
                          is_bestseller, is_featured, is_available, is_customizable, prep_minutes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 $stmt->execute([
-                    $categoryId, $name, $slug, $description, $basePrice, $finalImage,
+                    $categoryId, $name, $slug, $description, $basePrice, $finalImage, $imageFocus,
                     $isBestseller, $isFeatured, $isAvailable, $isCustomizable, $prepMinutes
                 ]);
                 setFlash('success', "Added '{$name}' to the menu!");
@@ -755,6 +756,40 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                             <label class="kb-label" for="prod_image">Product Photo</label>
                             <input type="file" id="prod_image" name="product_image" accept="image/jpeg,image/png,image/webp,image/gif" class="kb-input" style="padding:8px;">
                         </div>
+
+                        <?php
+                        $formImgSrc  = ($editProduct && !empty($editProduct['image_path'])) ? getProductVisual($editProduct) : '';
+                        $formFocus   = normalizeImageFocus($editProduct['image_focus'] ?? '50% 50%');
+                        [$fx, $fy]   = explode(' ', str_replace('%', '', $formFocus));
+                        ?>
+                        <input type="hidden" name="image_focus" id="imageFocusInput" value="<?= e($formFocus) ?>">
+
+                        <div id="focusPickerWrap" class="kb-field" style="<?= $formImgSrc === '' ? 'display:none;' : '' ?>">
+                            <div class="kb-label">
+                                <span>Click image to set center</span>
+                                <button type="button" id="resetFocusBtn" class="kb-btn kb-btn-ghost kb-btn-sm" style="padding:2px 8px; font-size:0.74rem;">Reset (50% 50%)</button>
+                            </div>
+
+                            <div class="kb-focus-stage" id="focusStage">
+                                <img id="focusStageImg" src="<?= e($formImgSrc) ?>" alt="Focus preview" style="object-position: <?= e($formFocus) ?>;">
+                                <div class="kb-focus-dot" id="focusDot" style="left:<?= (int)$fx ?>%; top:<?= (int)$fy ?>%;"></div>
+                            </div>
+
+                            <div class="kb-focus-previews">
+                                <div>
+                                    <div style="font-size:0.7rem; color:var(--ink-muted); font-weight:700;">Card (4:3)</div>
+                                    <div class="kb-focus-mini" style="width:76px; aspect-ratio:4/3;">
+                                        <img id="previewWideImg" src="<?= e($formImgSrc) ?>" alt="" style="object-position: <?= e($formFocus) ?>;">
+                                    </div>
+                                </div>
+                                <div>
+                                    <div style="font-size:0.7rem; color:var(--ink-muted); font-weight:700;">Options (1:1)</div>
+                                    <div class="kb-focus-mini" style="width:57px; aspect-ratio:1/1;">
+                                        <img id="previewSquareImg" src="<?= e($formImgSrc) ?>" alt="" style="object-position: <?= e($formFocus) ?>;">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <?php if ($editProduct && !empty($editProduct['image_path'])): ?>
@@ -801,5 +836,50 @@ require_once __DIR__ . '/../../includes/admin_header.php';
         </div>
     <?php endif; ?>
 </main>
+
+<script>
+(function () {
+    const fileInput = document.getElementById('prod_image');
+    const wrap      = document.getElementById('focusPickerWrap');
+    const stage     = document.getElementById('focusStage');
+    const stageImg  = document.getElementById('focusStageImg');
+    const wideImg   = document.getElementById('previewWideImg');
+    const sqImg     = document.getElementById('previewSquareImg');
+    const dot       = document.getElementById('focusDot');
+    const input     = document.getElementById('imageFocusInput');
+    const resetBtn  = document.getElementById('resetFocusBtn');
+    if (!stage || !input) return;
+
+    function setFocus(xPct, yPct) {
+        const x = Math.max(0, Math.min(100, Math.round(xPct)));
+        const y = Math.max(0, Math.min(100, Math.round(yPct)));
+        const val = x + '% ' + y + '%';
+        input.value = val;
+        dot.style.left = x + '%';
+        dot.style.top  = y + '%';
+        [stageImg, wideImg, sqImg].forEach(img => { if (img) img.style.objectPosition = val; });
+    }
+
+    stage.addEventListener('click', function (e) {
+        const rect = stage.getBoundingClientRect();
+        setFocus(((e.clientX - rect.left) / rect.width) * 100, ((e.clientY - rect.top) / rect.height) * 100);
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => setFocus(50, 50));
+    }
+
+    if (fileInput) {
+        fileInput.addEventListener('change', function () {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            [stageImg, wideImg, sqImg].forEach(img => { if (img) img.src = url; });
+            wrap.style.display = 'block';
+            setFocus(50, 50);
+        });
+    }
+})();
+</script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -49,6 +49,7 @@ CREATE TABLE products (
     description TEXT,
     base_price DECIMAL(10,2) NOT NULL,
     image_path VARCHAR(255) DEFAULT '',
+    image_focus VARCHAR(20) NOT NULL DEFAULT '50% 50%',
     is_bestseller TINYINT(1) NOT NULL DEFAULT 0,
     is_featured TINYINT(1) NOT NULL DEFAULT 0,
     is_available TINYINT(1) NOT NULL DEFAULT 1,
