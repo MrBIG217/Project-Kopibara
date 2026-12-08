@@ -1,31 +1,45 @@
+
 <?php
 // ============================================================
 // config/config.php
-// App-wide settings: session, app name, URLs, and database info.
+// Main application configuration
 // ============================================================
 
-// Start the PHP session so login and shopping cart data work across pages
+// Start PHP session
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Store name, tagline, and currency used across all pages
+// App information
 define('APP_NAME', 'Kopibara');
 define('APP_TAGLINE', 'Sip. Relax. Repeat.');
 define('CURRENCY_SYMBOL', '₱');
 
-// ------------------------------------------------------------
-// Auto-detect BASE_URL (the root folder of this project)
-// Example: if the site runs at http://localhost/Project-Kopibara/,
-// BASE_URL becomes "/Project-Kopibara".
-// ------------------------------------------------------------
-$currentDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-$subfolders = ['/pages/customer', '/pages/admin', '/pages/kiosk', '/api', '/includes', '/components'];
+// Automatically detect project root URL
+$currentDir = str_replace(
+    '\\',
+    '/',
+    dirname($_SERVER['SCRIPT_NAME'] ?? '')
+);
+
+$subfolders = [
+    '/pages/customer',
+    '/pages/admin',
+    '/pages/kiosk',
+    '/api',
+    '/includes',
+    '/components'
+];
 
 foreach ($subfolders as $folder) {
     $folderLen = strlen($folder);
+
     if (substr($currentDir, -$folderLen) === $folder) {
-        $currentDir = substr($currentDir, 0, -$folderLen);
+        $currentDir = substr(
+            $currentDir,
+            0,
+            -$folderLen
+        );
         break;
     }
 }
@@ -38,16 +52,32 @@ define('BASE_URL', rtrim($currentDir, '/'));
 define('CUSTOMER_URL', BASE_URL . '/pages/customer');
 define('ADMIN_URL', BASE_URL . '/pages/admin');
 
-// ------------------------------------------------------------
-// MySQL Database Settings (XAMPP defaults)
-// Edit these if your MySQL username, password, or DB name changes.
-// ------------------------------------------------------------
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'kopibara_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-
-// Café contact details shown on the Home page and Footer
+// Café information
 define('CAFE_ADDRESS', '123 Brew Street, Café City');
 define('CAFE_EMAIL', 'hello@kopibara.ph');
 define('CAFE_PHONE', '+63 917 123 4567');
+
+// ============================================================
+// ENVIRONMENT DATABASE CONFIGURATION
+// ============================================================
+
+$localConfig = __DIR__ . '/config.local.php';
+$productionConfig = __DIR__ . '/config.production.php';
+
+if (file_exists($localConfig)) {
+
+    // Local XAMPP environment
+    require_once $localConfig;
+
+} elseif (file_exists($productionConfig)) {
+
+    // InfinityFree production environment
+    require_once $productionConfig;
+
+} else {
+
+    throw new RuntimeException(
+        'No database configuration found. ' .
+        'Create config.local.php or config.production.php.'
+    );
+}
