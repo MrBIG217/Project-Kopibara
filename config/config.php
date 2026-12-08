@@ -61,10 +61,18 @@ define('CAFE_PHONE', '+63 917 123 4567');
 // ENVIRONMENT DATABASE CONFIGURATION
 // ============================================================
 
+// Define configuration file paths
 $localConfig = __DIR__ . '/config.local.php';
 $productionConfig = __DIR__ . '/config.production.php';
 
-if (file_exists($localConfig)) {
+// Automatically detect environment
+define(
+    'APP_ENV',
+    file_exists($localConfig) ? 'local' : 'production'
+);
+
+// Load appropriate database credentials
+if (APP_ENV === 'local') {
 
     // Local XAMPP environment
     require_once $localConfig;
