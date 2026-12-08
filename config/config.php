@@ -12,7 +12,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // Store name, tagline, and currency used across all pages
 define('APP_NAME', 'Kopibara');
 define('APP_TAGLINE', 'Sip. Relax. Repeat.');
-define('CURRENCY_SYMBOL', '₱');
+define('KB_KB_CURRENCY_SYMBOL', '₱');
 
 // ------------------------------------------------------------
 // Auto-detect BASE_URL (the root folder of this project)

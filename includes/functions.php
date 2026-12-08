@@ -17,13 +17,13 @@ function e($text) {
 function formatPrice($amount) {
     $val = (float)$amount;
     if (abs($val - round($val)) < 0.005) {
-        return CURRENCY_SYMBOL . number_format($val, 0);
+        return KB_CURRENCY_SYMBOL . number_format($val, 0);
     }
-    return CURRENCY_SYMBOL . number_format($val, 2);
+    return KB_CURRENCY_SYMBOL . number_format($val, 2);
 }
 
 function formatPriceDecimal($amount) {
-    return CURRENCY_SYMBOL . number_format((float)$amount, 2);
+    return KB_CURRENCY_SYMBOL . number_format((float)$amount, 2);
 }
 
 // ------------------------------------------------------------

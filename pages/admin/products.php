@@ -49,61 +49,191 @@ function makeUniqueSlug($pdo, $text, $table = 'products', $ignoreId = 0) {
     }
 }
 
-// Helper for secure product image upload into assets/images/products/
-function handleProductImageUpload($fileInputName, &$errorMsg) {
-    if (!isset($_FILES[$fileInputName]) || $_FILES[$fileInputName]['error'] === UPLOAD_ERR_NO_FILE) {
-        return null; // No new file uploaded
+
+// ============================================================
+// PRODUCT IMAGE MANAGEMENT
+// Stores images inside category folders using product names.
+// ============================================================
+
+// Generate a filename using the product name.
+function makeProductImageFilename($productName, $extension) {
+    $baseName = strtolower(
+        trim(
+            preg_replace('/[^A-Za-z0-9]+/', '-', $productName),
+            '-'
+        )
+    );
+
+    if ($baseName === '') {
+        $baseName = 'product';
     }
 
-    $file = $_FILES[$fileInputName];
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        $errorMsg = 'Image upload failed (error code ' . $file['error'] . ').';
+    // Random suffix prevents filename conflicts.
+    return $baseName . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
+}
+
+
+// Create or retrieve the category image folder.
+function getProductCategoryImageFolder($categorySlug, &$errorMsg) {
+
+    $categorySlug = strtolower(trim((string)$categorySlug));
+
+    // Only allow safe folder names.
+    if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $categorySlug)) {
+        $errorMsg = 'Invalid product category folder name.';
         return false;
     }
 
+    $productsDir = __DIR__ . '/../../assets/images/products';
+
+    $categoryDir = $productsDir . DIRECTORY_SEPARATOR . $categorySlug;
+
+    if (!is_dir($categoryDir)) {
+        if (!mkdir($categoryDir, 0755, true) && !is_dir($categoryDir)) {
+            $errorMsg = 'Could not create product category folder.';
+            return false;
+        }
+    }
+
+    return [
+        'dir' => $categoryDir,
+        'slug' => $categorySlug
+    ];
+}
+
+
+// Upload a product image into its category folder.
+function handleProductImageUpload($fileInputName, $productName, $categorySlug, &$errorMsg) {
+
+    if (
+        !isset($_FILES[$fileInputName]) ||
+        $_FILES[$fileInputName]['error'] === UPLOAD_ERR_NO_FILE
+    ) {
+        return null;
+    }
+
+    $file = $_FILES[$fileInputName];
+
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        $errorMsg = 'Image upload failed.';
+        return false;
+    }
+
+    // Maximum image size: 3 MB.
     if ($file['size'] > 3 * 1024 * 1024) {
         $errorMsg = 'Image must be smaller than 3 MB.';
         return false;
     }
 
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime  = $finfo->file($file['tmp_name']);
+    // Validate actual image MIME type.
+    $mime = '';
+
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = (string)$finfo->file($file['tmp_name']);
+    } else {
+        $imgInfo = @getimagesize($file['tmp_name']);
+        $mime = $imgInfo['mime'] ?? '';
+    }
+
     $allowedMimes = [
         'image/jpeg' => 'jpg',
         'image/png'  => 'png',
         'image/webp' => 'webp',
-        'image/gif'  => 'gif',
+        'image/gif'  => 'gif'
     ];
-
-    $mime = '';
-    if (class_exists('finfo')) {
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $mime  = (string)$finfo->file($file['tmp_name']);
-    } else {
-        $imgInfo = @getimagesize($file['tmp_name']);
-        $mime    = $imgInfo['mime'] ?? '';
-    }
 
     if (!isset($allowedMimes[$mime])) {
         $errorMsg = 'Only JPG, PNG, WebP, or GIF images are allowed.';
         return false;
     }
 
-    $uploadDir = __DIR__ . '/../../assets/images/products';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
+    // Get or create category folder.
+    $folder = getProductCategoryImageFolder($categorySlug, $errorMsg);
 
-    $filename = 'prod_' . bin2hex(random_bytes(8)) . '.' . $allowedMimes[$mime];
-    $destPath = $uploadDir . '/' . $filename;
-
-    if (!move_uploaded_file($file['tmp_name'], $destPath)) {
-        $errorMsg = 'Could not save uploaded image to assets/images/products/.';
+    if ($folder === false) {
         return false;
     }
 
-    return 'assets/images/products/' . $filename;
+    // Generate filename based on product name.
+    $filename = makeProductImageFilename(
+        $productName,
+        $allowedMimes[$mime]
+    );
+
+    $destPath = $folder['dir'] . DIRECTORY_SEPARATOR . $filename;
+
+    if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+        $errorMsg = 'Could not save uploaded product image.';
+        return false;
+    }
+
+    // Return the relative path for MySQL.
+    return 'assets/images/products/' . $folder['slug'] . '/' . $filename;
 }
+
+
+// Move and rename an existing product image when its
+// product name or category changes.
+function moveProductImageToCategory($relativePath, $productName, $categorySlug, &$errorMsg) {
+
+    $relativePath = str_replace('\\', '/', trim((string)$relativePath));
+
+    if ($relativePath === '') {
+        return '';
+    }
+
+    // Only manage files inside the products image directory.
+    if (strpos($relativePath, 'assets/images/products/') !== 0) {
+        $errorMsg = 'Existing image path is outside the products folder.';
+        return false;
+    }
+
+    $sourcePath = __DIR__ . '/../../' . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+
+    // Keep the original path if the file is already missing.
+    if (!is_file($sourcePath)) {
+        return $relativePath;
+    }
+
+    $folder = getProductCategoryImageFolder($categorySlug, $errorMsg);
+
+    if ($folder === false) {
+        return false;
+    }
+
+    $sourceReal = realpath($sourcePath);
+    $productsRoot = realpath(__DIR__ . '/../../assets/images/products');
+
+    // Prevent moving files outside the products directory.
+    if (
+        !$sourceReal ||
+        !$productsRoot ||
+        strpos($sourceReal, $productsRoot . DIRECTORY_SEPARATOR) !== 0
+    ) {
+        $errorMsg = 'Invalid existing product image location.';
+        return false;
+    }
+
+    $extension = strtolower(pathinfo($sourceReal, PATHINFO_EXTENSION));
+
+    if (!in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+        $errorMsg = 'Unsupported existing product image format.';
+        return false;
+    }
+
+    $filename = makeProductImageFilename($productName, $extension);
+
+    $destination = $folder['dir'] . DIRECTORY_SEPARATOR . $filename;
+
+    if (!rename($sourceReal, $destination)) {
+        $errorMsg = 'Could not reorganize the existing product image.';
+        return false;
+    }
+
+    return 'assets/images/products/' . $folder['slug'] . '/' . $filename;
+}
+
 
 // Handle POST Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -129,13 +259,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        $uploadErr  = '';
-        $uploadedTo = handleProductImageUpload('product_image', $uploadErr);
+        
+        $uploadErr = '';
+
+        // Get the category slug from MySQL.
+        $categoryStmt = $pdo->prepare(
+            "SELECT slug FROM categories WHERE id = ?"
+        );
+
+        $categoryStmt->execute([$categoryId]);
+
+        $categorySlug = $categoryStmt->fetchColumn();
+
+        if (!$categorySlug) {
+            setFlash('error', 'Selected product category does not exist.');
+
+            redirectProducts($productId > 0 ? ['edit' => $productId] : []);
+        }
+
+        // Upload using both the product name and category.
+        $uploadedTo = handleProductImageUpload(
+            'product_image',
+            $name,
+            $categorySlug,
+            $uploadErr
+        );
+
         if ($uploadedTo === false) {
             setFlash('error', $uploadErr);
+
             redirectProducts($productId > 0 ? ['edit' => $productId] : []);
-            exit;
         }
+
 
         if ($productId > 0) {
             // Fetch existing product for current image_path
@@ -143,18 +298,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $curStmt->execute([$productId]);
             $existing = $curStmt->fetch();
 
+            
             $finalImage = $existing['image_path'] ?? '';
+
             if ($removeImage) {
                 if ($finalImage !== '' && file_exists(__DIR__ . '/../../' . $finalImage)) {
                     @unlink(__DIR__ . '/../../' . $finalImage);
                 }
                 $finalImage = '';
             }
+
             if ($uploadedTo !== null) {
                 if ($finalImage !== '' && file_exists(__DIR__ . '/../../' . $finalImage)) {
                     @unlink(__DIR__ . '/../../' . $finalImage);
                 }
                 $finalImage = $uploadedTo;
+            } elseif (!$removeImage && $finalImage !== '') {
+                $moveErr = '';
+                $movedImage = moveProductImageToCategory(
+                    $finalImage,
+                    $name,
+                    $categorySlug,
+                    $moveErr
+                );
+
+                if ($movedImage === false) {
+                    setFlash('error', $moveErr);
+                    redirectProducts(['edit' => $productId]);
+                }
+
+                $finalImage = $movedImage;
             }
 
             $slug = makeUniqueSlug($pdo, $name, 'products', $productId);
@@ -248,7 +421,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    // 6. Toggle Category Active Status
+
+    // 6. Edit Existing Category
+    if ($action === 'edit_category') {
+
+        $catId = (int)($_POST['category_id'] ?? 0);
+        $catName = trim($_POST['cat_name'] ?? '');
+        $sortOrd = max(0, (int)($_POST['sort_order'] ?? 0));
+
+        // Validate category ID and name.
+        if ($catId <= 0 || $catName === '') {
+
+            setFlash('error', 'Please provide a valid category name.');
+
+        } elseif (preg_match('/^.{1,80}$/us', $catName) !== 1) {
+
+            setFlash('error', 'Category name must not exceed 80 characters.');
+
+        } else {
+
+            // Make sure the category exists.
+            $existingStmt = $pdo->prepare(
+                "SELECT id FROM categories WHERE id = ?"
+            );
+
+            $existingStmt->execute([$catId]);
+
+            $existingCategory = $existingStmt->fetch();
+
+            if (!$existingCategory) {
+
+                setFlash('error', 'Category could not be found.');
+
+            } else {
+
+                // Prevent duplicate category names.
+                $duplicateStmt = $pdo->prepare("
+                    SELECT COUNT(*)
+                    FROM categories
+                    WHERE LOWER(name) = LOWER(?)
+                    AND id != ?
+                ");
+
+                $duplicateStmt->execute([$catName, $catId]);
+
+                if ((int)$duplicateStmt->fetchColumn() > 0) {
+
+                    setFlash('error', 'A category with that name already exists.');
+
+                } else {
+
+                    // Only update display name and display order.
+                    // Keep the original slug to preserve image folders.
+                    $updateStmt = $pdo->prepare("
+                        UPDATE categories
+                        SET name = ?, sort_order = ?
+                        WHERE id = ?
+                    ");
+
+                    $updateStmt->execute([
+                        $catName,
+                        $sortOrd,
+                        $catId
+                    ]);
+
+                    setFlash(
+                        'success',
+                        "Category '{$catName}' updated successfully!"
+                    );
+                }
+            }
+        }
+
+        header('Location: products.php?tab=categories');
+        exit;
+    }
+
+
+    // 7. Toggle Category Active Status
     if ($action === 'toggle_category') {
         $catId = (int)($_POST['category_id'] ?? 0);
         if ($catId > 0) {
@@ -260,7 +510,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    // 7. Delete Category
+    // 8. Delete Category
     if ($action === 'delete_category') {
         $catId = (int)($_POST['category_id'] ?? 0);
         if ($catId > 0) {
@@ -292,6 +542,24 @@ $catFilter   = (int)($_GET['cat'] ?? 0);
 $searchQuery = trim($_GET['q'] ?? '');
 $editId      = (int)($_GET['edit'] ?? 0);
 $activeTab   = ($_GET['tab'] ?? 'products') === 'categories' ? 'categories' : 'products';
+
+
+// Load category details when editing a category.
+$editCategoryId = (int)($_GET['edit_category'] ?? 0);
+$editCategory = null;
+
+if ($activeTab === 'categories' && $editCategoryId > 0) {
+
+    foreach ($categories as $category) {
+
+        if ((int)$category['id'] === $editCategoryId) {
+            $editCategory = $category;
+            break;
+        }
+    }
+
+}
+
 
 $where  = [];
 $params = [];
@@ -372,7 +640,13 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                                         </span>
                                     </td>
                                     <td>
-                                        <div style="display:flex; gap:6px;">
+                                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+
+                                            <a href="products.php?tab=categories&amp;edit_category=<?= (int)$cat['id'] ?>"
+                                            class="kb-btn kb-btn-soft kb-btn-sm">
+                                                Edit
+                                            </a>
+
                                             <form method="POST" style="margin:0;">
                                                 <input type="hidden" name="action" value="toggle_category">
                                                 <input type="hidden" name="category_id" value="<?= (int)$cat['id'] ?>">
@@ -396,21 +670,80 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                 </div>
             </section>
 
+            
             <aside class="kb-card">
-                <h2 class="kb-card-title" style="margin-bottom:14px;">Add New Category</h2>
+
+                <h2 class="kb-card-title" style="margin-bottom:14px;">
+                    <?= $editCategory ? 'Edit Category' : 'Add New Category' ?>
+                </h2>
+
                 <form method="POST">
-                    <input type="hidden" name="action" value="add_category">
+
+                    <input type="hidden"
+                        name="action"
+                        value="<?= $editCategory ? 'edit_category' : 'add_category' ?>">
+
+                    <?php if ($editCategory): ?>
+                        <input type="hidden"
+                            name="category_id"
+                            value="<?= (int)$editCategory['id'] ?>">
+                    <?php endif; ?>
+
                     <div class="kb-field">
-                        <label class="kb-label" for="cat_name">Category Name *</label>
-                        <input type="text" id="cat_name" name="cat_name" class="kb-input" placeholder="e.g., Seasonal Specials" required>
+
+                        <label class="kb-label" for="cat_name">
+                            Category Name *
+                        </label>
+
+                        <input type="text"
+                            id="cat_name"
+                            name="cat_name"
+                            class="kb-input"
+                            placeholder="e.g., Seasonal Specials"
+                            maxlength="80"
+                            value="<?= e($editCategory['name'] ?? '') ?>"
+                            required>
+
                     </div>
+
                     <div class="kb-field">
-                        <label class="kb-label" for="sort_order">Display Order</label>
-                        <input type="number" id="sort_order" name="sort_order" class="kb-input" value="<?= count($categories) + 1 ?>">
+
+                        <label class="kb-label" for="sort_order">
+                            Display Order
+                        </label>
+
+                        <input type="number"
+                            id="sort_order"
+                            name="sort_order"
+                            class="kb-input"
+                            min="0"
+                            value="<?= (int)($editCategory['sort_order'] ?? (count($categories) + 1)) ?>">
+
                     </div>
-                    <button type="submit" class="kb-btn kb-btn-pink kb-btn-block">Create Category</button>
+
+                    <button type="submit"
+                            class="kb-btn kb-btn-pink kb-btn-block">
+
+                        <?= $editCategory ? 'Save Category Changes' : 'Create Category' ?>
+
+                    </button>
+
+                    <?php if ($editCategory): ?>
+
+                        <a href="products.php?tab=categories"
+                        class="kb-btn kb-btn-ghost kb-btn-block"
+                        style="margin-top:8px; text-align:center;">
+
+                            Cancel Editing
+
+                        </a>
+
+                    <?php endif; ?>
+
                 </form>
+
             </aside>
+
         </div>
 
     <?php else: ?>
@@ -545,29 +878,78 @@ require_once __DIR__ . '/../../includes/admin_header.php';
                         </div>
                     </div>
 
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                        <div class="kb-field">
-                            <label class="kb-label" for="prod_prep">Prep Time (mins)</label>
-                            <input type="number" min="1" max="60" id="prod_prep" name="prep_minutes" class="kb-input" value="<?= (int)($editProduct['prep_minutes'] ?? 5) ?>">
-                        </div>
-
-                        <div class="kb-field">
-                            <label class="kb-label" for="prod_image">Product Photo</label>
-                            <input type="file" id="prod_image" name="product_image" accept="image/jpeg,image/png,image/webp,image/gif" class="kb-input" style="padding:8px;">
-                        </div>
+                    <div class="kb-field">
+                        <label class="kb-label" for="prod_prep">Prep Time (mins)</label>
+                        <input type="number" min="1" max="60" id="prod_prep" name="prep_minutes" class="kb-input" value="<?= (int)($editProduct['prep_minutes'] ?? 5) ?>">
                     </div>
 
-                    <?php if ($editProduct && !empty($editProduct['image_path'])): ?>
-                        <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border-radius:var(--radius-sm); background:var(--surface-soft); border:1.5px solid var(--border); margin-bottom:14px;">
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <img src="<?= getProductVisual($editProduct) ?>" alt="" style="width:36px; height:36px; object-fit:contain; border-radius:8px;">
-                                <span style="font-size:0.78rem; font-weight:700; color:var(--ink-muted);">Custom photo active</span>
+                    <?php
+                    $hasCustomPhoto = ($editProduct && !empty($editProduct['image_path']));
+                    $existingPhotoUrl = $hasCustomPhoto ? getProductVisual($editProduct) : '';
+                    $existingPhotoName = $hasCustomPhoto ? basename($editProduct['image_path']) : '';
+                    ?>
+                    <div class="kb-field">
+                        <label class="kb-label" for="prod_image">
+                            <span>Product Photo</span>
+                            <span class="kb-hint">JPG, PNG, WebP, GIF &bull; Max 3 MB</span>
+                        </label>
+
+                        <div class="kb-upload-card <?= $hasCustomPhoto ? 'has-preview' : '' ?>"
+                             id="prodUploadCard"
+                             data-existing-url="<?= e($existingPhotoUrl) ?>"
+                             data-existing-name="<?= e($existingPhotoName) ?>">
+                            <input type="file"
+                                   id="prod_image"
+                                   name="product_image"
+                                   accept="image/jpeg,image/png,image/webp,image/gif"
+                                   class="kb-upload-input">
+
+                            <?php if ($hasCustomPhoto): ?>
+                                <input type="checkbox" id="remove_image_cb" name="remove_image" value="1" hidden>
+                            <?php endif; ?>
+
+                            <!-- Dropzone Empty State -->
+                            <div class="kb-upload-empty" id="uploadEmptyState">
+                                <div class="kb-upload-icon-ring" aria-hidden="true">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="5" width="18" height="14" rx="3"/>
+                                        <circle cx="8.5" cy="10.5" r="1.5"/>
+                                        <path d="M21 15l-4.5-4.5L9 18"/>
+                                    </svg>
+                                </div>
+                                <div class="kb-upload-title">Drop a cozy photo here</div>
+                                <div class="kb-upload-sub">or <span class="kb-upload-link">browse files</span> &bull; opens crop editor</div>
                             </div>
-                            <label style="font-size:0.78rem; font-weight:800; color:var(--danger-ink); cursor:pointer;">
-                                <input type="checkbox" name="remove_image" value="1"> Remove photo
-                            </label>
+
+                            <!-- Thumbnail Preview State -->
+                            <div class="kb-upload-preview" id="uploadPreviewState">
+                                <div class="kb-upload-thumb-wrap">
+                                    <img id="uploadPreviewImg" src="<?= e($existingPhotoUrl) ?>" alt="Product preview">
+                                    <span class="kb-badge badge-mint kb-upload-status" id="uploadStatusBadge">Saved</span>
+                                </div>
+
+                                <div class="kb-upload-meta">
+                                    <div class="kb-upload-filename" id="uploadFileName"><?= e($existingPhotoName) ?></div>
+                                    <div class="kb-upload-dims" id="uploadFileMeta"><?= $hasCustomPhoto ? 'Active storefront photo' : '' ?></div>
+
+                                    <div class="kb-upload-actions">
+                                        <button type="button" class="kb-btn kb-btn-soft kb-btn-sm" id="btnChangePhoto">Change</button>
+                                        <button type="button" class="kb-btn kb-btn-pink kb-btn-sm" id="btnCropPhoto">Crop</button>
+                                        <button type="button" class="kb-btn kb-btn-danger" id="btnRemovePhoto">Remove</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Removed State -->
+                            <div class="kb-upload-removed" id="uploadRemovedState">
+                                <span class="kb-badge badge-danger">Photo will be removed on save</span>
+                                <div style="display:flex; gap:8px; justify-content:center; margin-top:10px;">
+                                    <button type="button" class="kb-btn kb-btn-soft kb-btn-sm" id="btnUndoRemove">Undo</button>
+                                    <button type="button" class="kb-btn kb-btn-pink kb-btn-sm" id="btnPickReplacement">Upload New</button>
+                                </div>
+                            </div>
                         </div>
-                    <?php endif; ?>
+                    </div>
 
                     <div class="kb-field">
                         <label class="kb-label" for="prod_desc">Short Description</label>
@@ -601,5 +983,87 @@ require_once __DIR__ . '/../../includes/admin_header.php';
         </div>
     <?php endif; ?>
 </main>
+
+<!-- Crop Editor Modal (placed outside <main> so transforms never clip fixed positioning) -->
+<div class="kb-crop-backdrop" id="cropModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cropModalTitle">
+    <div class="kb-crop-modal">
+        <div class="kb-crop-head">
+            <div>
+                <h2 class="kb-card-title" id="cropModalTitle" style="font-size:1.35rem;">Adjust &amp; Crop Photo</h2>
+                <p style="font-size:0.84rem; color:var(--ink-muted);">Frame your treat cleanly for the storefront menu card.</p>
+            </div>
+            <button type="button" class="kb-btn kb-btn-soft kb-btn-sm" id="btnCropClose" aria-label="Close crop editor">&times;</button>
+        </div>
+
+        <div class="kb-crop-body">
+            <div class="kb-crop-stage-wrap">
+                <div class="kb-crop-stage" id="cropStage">
+                    <canvas id="cropCanvas"></canvas>
+                </div>
+                <div class="kb-crop-hint">
+                    Drag box to move &bull; Drag corners to resize &bull; Scroll or drag outside to zoom &amp; pan
+                </div>
+            </div>
+
+            <aside class="kb-crop-sidebar">
+                <div class="kb-crop-live-card">
+                    <div class="kb-crop-group-label">
+                        <span>Card Preview</span>
+                        <span id="cropLiveDims" class="mono" style="text-transform:none;">&mdash;</span>
+                    </div>
+                    <div class="kb-crop-live-thumb">
+                        <canvas id="cropLiveCanvas"></canvas>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="kb-crop-group-label"><span>Aspect Ratio</span></div>
+                    <div class="kb-crop-ratio-grid">
+                        <button type="button" class="kb-crop-pill active" data-crop-ratio="4:3">4:3 Menu</button>
+                        <button type="button" class="kb-crop-pill" data-crop-ratio="1:1">1:1 Square</button>
+                        <button type="button" class="kb-crop-pill" data-crop-ratio="3:4">3:4 Tall</button>
+                        <button type="button" class="kb-crop-pill" data-crop-ratio="free">Free</button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="kb-crop-group-label">
+                        <span>Zoom</span>
+                        <span id="cropZoomValue" class="tabular">100%</span>
+                    </div>
+                    <div class="kb-crop-zoom-row">
+                        <button type="button" class="kb-qty-btn" id="cropZoomOut" aria-label="Zoom out">&minus;</button>
+                        <input type="range" id="cropZoomRange" class="kb-crop-range" min="1" max="3" step="0.05" value="1">
+                        <button type="button" class="kb-qty-btn" id="cropZoomIn" aria-label="Zoom in">+</button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="kb-crop-group-label"><span>Transform</span></div>
+                    <div class="kb-crop-tools">
+                        <button type="button" class="kb-crop-pill" id="btnCropRotateL" title="Rotate Left 90°">&#8634; 90°</button>
+                        <button type="button" class="kb-crop-pill" id="btnCropRotateR" title="Rotate Right 90°">&#8635; 90°</button>
+                        <button type="button" class="kb-crop-pill" id="btnCropFlipH" title="Flip Horizontally">&#8644; Flip</button>
+                    </div>
+                    <button type="button" class="kb-btn kb-btn-ghost kb-btn-sm kb-btn-block" id="btnCropReset" style="margin-top:6px;">
+                        Reset Framing
+                    </button>
+                </div>
+            </aside>
+        </div>
+
+        <div class="kb-crop-foot">
+            <button type="button" class="kb-btn kb-btn-ghost kb-btn-sm" id="btnUseOriginal">
+                Skip &amp; Use Original
+            </button>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="kb-btn kb-btn-soft" id="btnCropCancel">Cancel</button>
+                <button type="button" class="kb-btn kb-btn-pink" id="btnApplyCrop">Apply Crop &#10003;</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="<?= BASE_URL ?>/assets/js/image-cropper.js"></script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
