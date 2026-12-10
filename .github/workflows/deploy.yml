@@ -38,7 +38,7 @@ jobs:
           port: 21
 
           local-dir: ./
-          server-dir: /htdocs/
+          server-dir: /kopibara.infinityfree.io/htdocs/
 
           # Protect development and private files
           exclude: |
