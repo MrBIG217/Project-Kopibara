@@ -19,9 +19,7 @@ $picks = $pdo->query("
         p.is_available = 1
         AND p.is_featured = 1
         AND c.is_active = 1
-    ORDER BY
-        p.is_bestseller DESC,
-        p.id ASC
+    ORDER BY p.id ASC
     LIMIT 3
 ")->fetchAll();
 $topPromo   = $pdo->query("SELECT * FROM promotions WHERE is_active = 1 ORDER BY discount_percent DESC, id DESC LIMIT 1")->fetch();
